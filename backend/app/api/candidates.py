@@ -1,0 +1,365 @@
+from pathlib import Path
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from app.config import settings
+from app.database import get_db
+from app.fixtures.synthetic_candidates import load_synthetic_candidate_fixtures
+from app.models import CandidateProfile, CandidateProof
+from app.schemas.identity import (
+    CVUploadResponse,
+    CandidateDeleteResponse,
+    CandidateProfileResponse,
+    CandidateProfileSummary,
+    CandidateProfileUpdate,
+    CandidateProofConfirmRequest,
+    CandidateProofCreate,
+    CandidateProofExternalUrlRequest,
+    CandidateProofResponse,
+    CandidateProofUpdate,
+)
+from app.services.cv_extractor import extract_cv_from_pdf
+from app.services.cv_upload import (
+    CVUploadValidationError,
+    delete_stored_cv_file,
+    read_bounded_upload_bytes,
+    validate_and_store_pdf,
+)
+
+
+router = APIRouter(prefix="/api/candidates", tags=["Identity Lab"])
+
+
+def _get_upload_dir() -> Path:
+    return Path(settings.cv_upload_dir)
+
+
+def _load_profile_or_404(db: Session, candidate_id: int) -> CandidateProfile:
+    stmt = (
+        select(CandidateProfile)
+        .options(selectinload(CandidateProfile.proofs))
+        .where(CandidateProfile.id == candidate_id)
+    )
+    profile = db.scalar(stmt)
+    if profile is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate profile not found.")
+    return profile
+
+
+def _load_proof_or_404(db: Session, candidate_id: int, proof_id: int) -> CandidateProof:
+    proof = db.scalar(
+        select(CandidateProof).where(
+            CandidateProof.id == proof_id,
+            CandidateProof.candidate_id == candidate_id,
+        )
+    )
+    if proof is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate proof not found.")
+    return proof
+
+
+@router.get("", response_model=list[CandidateProfileSummary])
+def list_candidates(db: Session = Depends(get_db)) -> list[CandidateProfile]:
+    stmt = select(CandidateProfile).order_by(CandidateProfile.updated_at.desc(), CandidateProfile.id.desc())
+    return list(db.scalars(stmt).all())
+
+
+@router.post("/fixtures/load", response_model=list[CandidateProfileResponse], status_code=status.HTTP_200_OK)
+def load_synthetic_fixtures(db: Session = Depends(get_db)) -> list[CandidateProfile]:
+    """Load the 3 clearly labeled synthetic candidate test fixtures (test data only)."""
+    profiles = load_synthetic_candidate_fixtures(db)
+    return [_load_profile_or_404(db, p.id) for p in profiles]
+
+
+@router.post("/upload-cv", response_model=CVUploadResponse, status_code=status.HTTP_201_CREATED)
+async def upload_cv(
+    file: UploadFile = File(...),
+    candidate_id: Optional[int] = Form(default=None),
+    db: Session = Depends(get_db),
+) -> CVUploadResponse:
+    """
+    Validate and extract a candidate PDF CV via PyMuPDF.
+    Never infers or auto-confirms candidate goals; preserves page provenance (e.g. 'CV p.1').
+    """
+    upload_dir = _get_upload_dir()
+    try:
+        raw_bytes = await read_bounded_upload_bytes(file, settings.max_cv_upload_bytes)
+        validated = validate_and_store_pdf(
+            raw_bytes=raw_bytes,
+            original_filename=file.filename,
+            upload_dir=upload_dir,
+            max_bytes=settings.max_cv_upload_bytes,
+            max_pages=settings.max_cv_pages,
+        )
+    except CVUploadValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    finally:
+        await file.close()
+
+    try:
+        extracted = extract_cv_from_pdf(validated.stored_path, max_chars=settings.max_cv_extracted_chars)
+    except Exception as exc:
+        delete_stored_cv_file(validated.stored_filename, upload_dir=upload_dir)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to extract readable content from PDF.",
+        ) from exc
+
+    if candidate_id is not None:
+        profile = _load_profile_or_404(db, candidate_id)
+        old_stored = profile.stored_cv_filename
+        profile.full_name = extracted.full_name
+        profile.headline = extracted.headline
+        profile.location = extracted.location
+        profile.contact_email = extracted.contact_email
+        profile.contact_phone = extracted.contact_phone
+        profile.github_url = extracted.github_url
+        profile.portfolio_url = extracted.portfolio_url
+        profile.cv_filename = validated.original_filename
+        profile.stored_cv_filename = validated.stored_filename
+        profile.raw_cv_text = extracted.raw_cv_text
+        profile.extracted_skills = extracted.extracted_skills
+        profile.extracted_domain_interests = extracted.extracted_domain_interests
+        profile.extraction_status = extracted.extraction_status
+        profile.extraction_warnings = extracted.extraction_warnings
+        profile.profile_confirmed = False
+        # Replace previously extracted candidate_provided proofs; preserve manual/confirmed if desired?
+        # On fresh CV re-upload, clear old proofs cleanly so extraction matches the new CV.
+        for existing_proof in list(profile.proofs):
+            db.delete(existing_proof)
+        db.flush()
+        if old_stored and old_stored != validated.stored_filename:
+            delete_stored_cv_file(old_stored, upload_dir=upload_dir)
+    else:
+        profile = CandidateProfile(
+            full_name=extracted.full_name,
+            headline=extracted.headline,
+            location=extracted.location,
+            contact_email=extracted.contact_email,
+            contact_phone=extracted.contact_phone,
+            github_url=extracted.github_url,
+            portfolio_url=extracted.portfolio_url,
+            cv_filename=validated.original_filename,
+            stored_cv_filename=validated.stored_filename,
+            raw_cv_text=extracted.raw_cv_text,
+            extracted_skills=extracted.extracted_skills,
+            extracted_domain_interests=extracted.extracted_domain_interests,
+            target_industries=[],
+            preferred_locations=[],
+            technical_interests=[],
+            stated_goals=[],
+            stated_interests=[],
+            target_stages=[],
+            extraction_status=extracted.extraction_status,
+            extraction_warnings=extracted.extraction_warnings,
+            profile_confirmed=False,
+            is_synthetic_fixture=False,
+        )
+        db.add(profile)
+        db.flush()
+
+    for draft in extracted.proofs:
+        db.add(
+            CandidateProof(
+                candidate_id=profile.id,
+                proof_type=draft.proof_type,
+                title=draft.title,
+                organization=draft.organization,
+                description=draft.description,
+                tech_tags=draft.tech_tags,
+                domain_tags=draft.domain_tags,
+                impact_note=draft.impact_note,
+                source_location=draft.source_location,
+                external_url=draft.external_url,
+                evidence_status="candidate_provided",
+                is_uncertain=draft.is_uncertain,
+                confidence_note=draft.confidence_note,
+            )
+        )
+
+    db.commit()
+    refreshed = _load_profile_or_404(db, profile.id)
+    return CVUploadResponse(
+        profile=CandidateProfileResponse.model_validate(refreshed),
+        page_count=extracted.page_count,
+        extracted_proof_count=len(refreshed.proofs),
+        message="CV parsed for review. Confirm extracted proofs and set your goals before matching.",
+    )
+
+
+@router.get("/{candidate_id}", response_model=CandidateProfileResponse)
+def get_candidate(candidate_id: int, db: Session = Depends(get_db)) -> CandidateProfile:
+    return _load_profile_or_404(db, candidate_id)
+
+
+@router.patch("/{candidate_id}/preferences", response_model=CandidateProfileResponse)
+def update_candidate_preferences(
+    candidate_id: int,
+    payload: CandidateProfileUpdate,
+    db: Session = Depends(get_db),
+) -> CandidateProfile:
+    profile = _load_profile_or_404(db, candidate_id)
+    updates = payload.model_dump(exclude_unset=True)
+    for field_name, value in updates.items():
+        setattr(profile, field_name, value)
+    db.commit()
+    return _load_profile_or_404(db, candidate_id)
+
+
+@router.post("/{candidate_id}/save", response_model=CandidateProfileResponse)
+def save_confirmed_profile(candidate_id: int, db: Session = Depends(get_db)) -> CandidateProfile:
+    """Explicit save/confirmation step completing Upload -> Extract -> Review -> Edit -> Confirm -> Save."""
+    profile = _load_profile_or_404(db, candidate_id)
+    profile.profile_confirmed = True
+    profile.extraction_status = "saved"
+    db.commit()
+    return _load_profile_or_404(db, candidate_id)
+
+
+@router.get("/{candidate_id}/proofs", response_model=list[CandidateProofResponse])
+def list_candidate_proofs(candidate_id: int, db: Session = Depends(get_db)) -> list[CandidateProof]:
+    profile = _load_profile_or_404(db, candidate_id)
+    return list(profile.proofs)
+
+
+@router.post("/{candidate_id}/proofs", response_model=CandidateProofResponse, status_code=status.HTTP_201_CREATED)
+def add_candidate_proof(
+    candidate_id: int,
+    payload: CandidateProofCreate,
+    db: Session = Depends(get_db),
+) -> CandidateProof:
+    _load_profile_or_404(db, candidate_id)
+    evidence_status = "externally_corroborated" if payload.external_url else "candidate_provided"
+    proof = CandidateProof(
+        candidate_id=candidate_id,
+        proof_type=payload.proof_type,
+        title=payload.title,
+        organization=payload.organization,
+        description=payload.description,
+        tech_tags=[t.strip().lower() for t in payload.tech_tags if t.strip()],
+        domain_tags=[t.strip().lower() for t in payload.domain_tags if t.strip()],
+        impact_note=payload.impact_note,
+        source_location=payload.source_location,
+        external_url=payload.external_url,
+        evidence_status=evidence_status,
+        is_uncertain=False,
+        confidence_note=None,
+    )
+    db.add(proof)
+    db.commit()
+    db.refresh(proof)
+    return proof
+
+
+@router.patch("/{candidate_id}/proofs/{proof_id}", response_model=CandidateProofResponse)
+def edit_candidate_proof(
+    candidate_id: int,
+    proof_id: int,
+    payload: CandidateProofUpdate,
+    db: Session = Depends(get_db),
+) -> CandidateProof:
+    proof = _load_proof_or_404(db, candidate_id, proof_id)
+    updates = payload.model_dump(exclude_unset=True)
+    for field_name, value in updates.items():
+        if field_name in {"tech_tags", "domain_tags"} and value is not None:
+            value = [t.strip().lower() for t in value if t.strip()]
+        setattr(proof, field_name, value)
+    db.commit()
+    db.refresh(proof)
+    return proof
+
+
+@router.post("/{candidate_id}/proofs/{proof_id}/confirm", response_model=CandidateProofResponse)
+def confirm_candidate_proof(
+    candidate_id: int,
+    proof_id: int,
+    payload: CandidateProofConfirmRequest,
+    db: Session = Depends(get_db),
+) -> CandidateProof:
+    """
+    Mark a proof as candidate_confirmed (explicitly distinct from independent verification).
+    If an external URL is already attached, keeps externally_corroborated.
+    """
+    proof = _load_proof_or_404(db, candidate_id, proof_id)
+    if payload.confirmed:
+        if proof.external_url:
+            proof.evidence_status = "externally_corroborated"
+        else:
+            proof.evidence_status = "candidate_confirmed"
+        proof.is_uncertain = False
+        proof.confidence_note = None
+    else:
+        proof.evidence_status = "externally_corroborated" if proof.external_url else "candidate_provided"
+    db.commit()
+    db.refresh(proof)
+    return proof
+
+
+@router.post("/{candidate_id}/proofs/{proof_id}/external-url", response_model=CandidateProofResponse)
+def attach_external_evidence_url(
+    candidate_id: int,
+    proof_id: int,
+    payload: CandidateProofExternalUrlRequest,
+    db: Session = Depends(get_db),
+) -> CandidateProof:
+    proof = _load_proof_or_404(db, candidate_id, proof_id)
+    proof.external_url = payload.external_url
+    proof.evidence_status = "externally_corroborated"
+    proof.is_uncertain = False
+    proof.confidence_note = None
+    db.commit()
+    db.refresh(proof)
+    return proof
+
+
+@router.delete("/{candidate_id}/proofs/{proof_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_candidate_proof(candidate_id: int, proof_id: int, db: Session = Depends(get_db)) -> None:
+    proof = _load_proof_or_404(db, candidate_id, proof_id)
+    db.delete(proof)
+    db.commit()
+
+
+@router.post("/reset", response_model=CandidateDeleteResponse)
+def reset_candidate_data(
+    include_synthetic: bool = Query(default=False),
+    db: Session = Depends(get_db),
+) -> CandidateDeleteResponse:
+    """Delete candidate profiles, extracted text, proofs, theses, and stored private CV files."""
+    stmt = select(CandidateProfile)
+    if not include_synthetic:
+        stmt = stmt.where(CandidateProfile.is_synthetic_fixture.is_(False))
+    profiles = list(db.scalars(stmt).all())
+
+    upload_dir = _get_upload_dir()
+    deleted_ids: list[int] = []
+    deleted_files = 0
+    for prof in profiles:
+        deleted_ids.append(prof.id)
+        if delete_stored_cv_file(prof.stored_cv_filename, upload_dir=upload_dir):
+            deleted_files += 1
+        db.delete(prof)
+
+    db.commit()
+    return CandidateDeleteResponse(
+        deleted_candidate_ids=deleted_ids,
+        deleted_cv_files=deleted_files,
+        message=f"Reset complete: removed {len(deleted_ids)} candidate profile(s) and {deleted_files} stored CV file(s).",
+    )
+
+
+@router.delete("/{candidate_id}", response_model=CandidateDeleteResponse)
+def delete_candidate_profile(candidate_id: int, db: Session = Depends(get_db)) -> CandidateDeleteResponse:
+    """Permanently delete a candidate profile, all cascading data, and any stored CV file."""
+    profile = _load_profile_or_404(db, candidate_id)
+    upload_dir = _get_upload_dir()
+    deleted_files = 1 if delete_stored_cv_file(profile.stored_cv_filename, upload_dir=upload_dir) else 0
+    db.delete(profile)
+    db.commit()
+    return CandidateDeleteResponse(
+        deleted_candidate_ids=[candidate_id],
+        deleted_cv_files=deleted_files,
+        message=f"Deleted candidate profile {candidate_id} and {deleted_files} stored CV file(s).",
+    )

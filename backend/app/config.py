@@ -9,6 +9,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = BACKEND_DIR.parent
 DEFAULT_SQLITE_PATH = BACKEND_DIR / "whyme.db"
 DEFAULT_SEED_PATH = PROJECT_ROOT / "data" / "indian_startups_seed.json"
+DEFAULT_CV_UPLOAD_DIR = BACKEND_DIR / "uploads" / "private_cvs"
 
 
 class Settings(BaseSettings):
@@ -23,7 +24,10 @@ class Settings(BaseSettings):
     app_name: str = "WHYME.NOW"
     database_url: str = f"sqlite:///{DEFAULT_SQLITE_PATH.as_posix()}"
     seed_data_path: str = str(DEFAULT_SEED_PATH)
+    cv_upload_dir: str = str(DEFAULT_CV_UPLOAD_DIR)
     max_cv_upload_bytes: int = 5 * 1024 * 1024  # 5 MB hard limit
+    max_cv_pages: int = 10
+    max_cv_extracted_chars: int = 100_000
     allowed_cv_extensions: tuple[str, ...] = (".pdf",)
 
     # Fixed reference date for reproducible deterministic scoring (ISO YYYY-MM-DD)
