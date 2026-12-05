@@ -1,0 +1,41 @@
+from datetime import date
+from pathlib import Path
+from typing import Optional
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = BACKEND_DIR.parent
+DEFAULT_SQLITE_PATH = BACKEND_DIR / "whyme.db"
+DEFAULT_SEED_PATH = PROJECT_ROOT / "data" / "indian_startups_seed.json"
+
+
+class Settings(BaseSettings):
+    """Application settings supporting SQLite locally and PostgreSQL in deployment."""
+
+    model_config = SettingsConfigDict(
+        env_file=str(PROJECT_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "WHYME.NOW"
+    database_url: str = f"sqlite:///{DEFAULT_SQLITE_PATH.as_posix()}"
+    seed_data_path: str = str(DEFAULT_SEED_PATH)
+    max_cv_upload_bytes: int = 5 * 1024 * 1024  # 5 MB hard limit
+    allowed_cv_extensions: tuple[str, ...] = (".pdf",)
+
+    # Fixed reference date for reproducible deterministic scoring (ISO YYYY-MM-DD)
+    fixed_reference_date: Optional[date] = date(2026, 12, 5)
+
+    # Candidate-only test email transport (never sends to founders)
+    smtp_host: Optional[str] = None
+    smtp_port: int = 587
+    smtp_username: Optional[str] = None
+    smtp_password: Optional[str] = None
+    smtp_use_tls: bool = True
+    smtp_from_email: Optional[str] = None
+
+
+settings = Settings()

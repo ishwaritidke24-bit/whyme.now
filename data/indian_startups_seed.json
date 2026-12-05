@@ -1,0 +1,727 @@
+{
+  "schema_version": "1.0.0",
+  "curated_at": "2026-12-05",
+  "curation_notes": "Initial curated corpus of real Indian startups and founders gathered strictly from primary websites, official blogs, GitHub releases, and public press reports. Unconfirmed emails are kept null; undated signals carry null source_published_at; hiring claims require explicit hiring sources.",
+  "startups": [
+    {
+      "slug": "sarvam-ai",
+      "name": "Sarvam AI",
+      "one_liner": "Full-stack sovereign AI platform building multilingual Indic foundation models, voice agents, and inference infrastructure.",
+      "sector": "AI Infrastructure & Speech",
+      "stage": "Series B",
+      "city": "Bengaluru",
+      "website_url": "https://www.sarvam.ai",
+      "careers_url": "https://www.sarvam.ai/careers",
+      "tech_stack_tags": ["python", "pytorch", "inference", "llm", "tts", "voice", "gpu", "backend", "api"],
+      "problem_tags": ["indic-llm", "voice-ai", "sovereign-ai", "inference-latency", "evaluations"],
+      "is_explicitly_hiring": true,
+      "hiring_source_url": "https://www.sarvam.ai/careers",
+      "source_urls": [
+        "https://www.sarvam.ai",
+        "https://www.sarvam.ai/blog",
+        "https://www.sarvam.ai/careers"
+      ],
+      "evidence_status": "source_reviewed",
+      "review_status": "source_reviewed",
+      "captured_at": "2026-12-05",
+      "is_synthetic_fixture": false,
+      "founders": [
+        {
+          "slug": "vivek-raghavan",
+          "full_name": "Dr. Vivek Raghavan",
+          "role": "Co-Founder",
+          "bio_summary": "Co-founder of Sarvam AI; formerly chief AI evangelist at EkStep and digital public infrastructure architect in India.",
+          "background_tags": ["ai4bharat", "digital-public-infra", "indic-ai", "enterprise-ai"],
+          "source_url": "https://www.sarvam.ai/blog",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false
+        },
+        {
+          "slug": "pratyush-kumar",
+          "full_name": "Dr. Pratyush Kumar",
+          "role": "Co-Founder",
+          "bio_summary": "Co-founder of Sarvam AI and co-founder of AI4Bharat; previously faculty at IIT Madras and researcher at IBM/Microsoft.",
+          "background_tags": ["ai4bharat", "iit-madras", "systems-ml", "indic-nlp"],
+          "source_url": "https://www.sarvam.ai/blog",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false
+        }
+      ],
+      "signals": [
+        {
+          "signal_type": "product_launch",
+          "title": "Launched Sarvam Token Factory Inference Stack",
+          "summary": "Launched an OpenAI-compatible inference stack serving Sarvam 105B and open-weight models on India-hosted GPU clusters.",
+          "signal_tags": ["inference", "llm", "gpu", "api", "python"],
+          "source_url": "https://www.sarvam.ai/blog",
+          "source_published_at": "2026-11-16",
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        },
+        {
+          "signal_type": "funding",
+          "title": "Announced $234M Series B First Close",
+          "summary": "Announced the first close of a $300M Series B round led by HCLTech to scale sovereign foundation models and cloud infra.",
+          "signal_tags": ["sovereign-ai", "foundation-models", "enterprise-ai"],
+          "source_url": "https://www.sarvam.ai/blog",
+          "source_published_at": "2026-06-15",
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        },
+        {
+          "signal_type": "hiring",
+          "title": "Active Engineering & Infrastructure Roles on Sarvam Careers",
+          "summary": "Official careers portal lists openings across Backend/API Engineers, AI Infrastructure Platform Engineers, and Samvaad SDE roles.",
+          "signal_tags": ["backend", "api", "infrastructure", "evaluations", "voice"],
+          "source_url": "https://www.sarvam.ai/careers",
+          "source_published_at": null,
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": true
+        }
+      ]
+    },
+    {
+      "slug": "signoz",
+      "name": "SigNoz",
+      "one_liner": "Open-source OpenTelemetry-native observability and APM platform built on ClickHouse as an alternative to Datadog.",
+      "sector": "Developer Tools & Observability",
+      "stage": "Series A",
+      "city": "Bengaluru / Remote",
+      "website_url": "https://signoz.io",
+      "careers_url": "https://www.ycombinator.com/companies/signoz",
+      "tech_stack_tags": ["go", "clickhouse", "opentelemetry", "typescript", "react", "kubernetes", "observability", "mcp"],
+      "problem_tags": ["apm", "distributed-tracing", "log-storage", "ai-observability", "open-source"],
+      "is_explicitly_hiring": true,
+      "hiring_source_url": "https://www.ycombinator.com/companies/signoz",
+      "source_urls": [
+        "https://signoz.io",
+        "https://signoz.io/blog",
+        "https://github.com/SigNoz/signoz"
+      ],
+      "evidence_status": "source_reviewed",
+      "review_status": "source_reviewed",
+      "captured_at": "2026-12-05",
+      "is_synthetic_fixture": false,
+      "founders": [
+        {
+          "slug": "pranay-prateek",
+          "full_name": "Pranay Prateek",
+          "role": "Co-Founder & CEO",
+          "bio_summary": "Co-founder & CEO of SigNoz; IIT Madras alumnus and former product manager at Microsoft.",
+          "background_tags": ["iit-madras", "ex-microsoft", "yc-w21", "open-source", "devtools"],
+          "source_url": "https://signoz.io",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false,
+          "x_url": "https://twitter.com/pranay01",
+          "github_url": "https://github.com/pranay01"
+        },
+        {
+          "slug": "ankit-nayan",
+          "full_name": "Ankit Nayan",
+          "role": "Co-Founder & CTO",
+          "bio_summary": "Co-founder & CTO of SigNoz; IIT Delhi alumnus, formerly worked at Citi, leading ClickHouse & OpenTelemetry architecture.",
+          "background_tags": ["iit-delhi", "distributed-systems", "clickhouse", "opentelemetry"],
+          "source_url": "https://signoz.io",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false,
+          "github_url": "https://github.com/ankitnayan"
+        }
+      ],
+      "signals": [
+        {
+          "signal_type": "product_launch",
+          "title": "SigNoz AI Observability Launch Workshop & Docs",
+          "summary": "Published AI-agent observability capabilities and hosted a launch workshop covering LLM/agent telemetry workflows.",
+          "signal_tags": ["ai-observability", "opentelemetry", "telemetry"],
+          "source_url": "https://signoz.io/blog",
+          "source_published_at": "2026-11-18",
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        },
+        {
+          "signal_type": "oss_release",
+          "title": "Released SigNoz v0.149.0 with Native JSON Log Storage",
+          "summary": "Migrated log bodies to native JSON storage and updated alert rule schemas in open-source release v0.149.0.",
+          "signal_tags": ["clickhouse", "log-storage", "go", "open-source"],
+          "source_url": "https://github.com/SigNoz/signoz",
+          "source_published_at": "2026-11-04",
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        }
+      ]
+    },
+    {
+      "slug": "smallest-ai",
+      "name": "Smallest AI",
+      "one_liner": "Real-time low-latency voice AI and multilingual text-to-speech research lab building the Lightning model family.",
+      "sector": "Voice AI & Speech Models",
+      "stage": "Series A",
+      "city": "Bengaluru",
+      "website_url": "https://smallest.ai",
+      "careers_url": null,
+      "tech_stack_tags": ["python", "pytorch", "tts", "voice", "websocket", "audio", "streaming", "low-latency"],
+      "problem_tags": ["voice-agents", "real-time-audio", "indic-speech", "ttfb-latency"],
+      "is_explicitly_hiring": false,
+      "hiring_source_url": null,
+      "source_urls": [
+        "https://smallest.ai"
+      ],
+      "evidence_status": "source_reviewed",
+      "review_status": "source_reviewed",
+      "captured_at": "2026-12-05",
+      "is_synthetic_fixture": false,
+      "founders": [
+        {
+          "slug": "sudarshan-kamath",
+          "full_name": "Sudarshan Kamath",
+          "role": "Co-Founder & CEO",
+          "bio_summary": "Co-founder & CEO of Smallest AI, focused on ultra-low-latency speech synthesis and real-time voice infrastructure.",
+          "background_tags": ["speech-ai", "voice-infrastructure", "real-time-systems"],
+          "source_url": "https://smallest.ai",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false,
+          "linkedin_url": "https://www.linkedin.com/in/sudarshan-kamath",
+          "x_url": "https://twitter.com/smallsudarshan",
+          "github_url": "https://github.com/smallsudarshan"
+        }
+      ],
+      "signals": [
+        {
+          "founder_slug": "sudarshan-kamath",
+          "signal_type": "funding",
+          "title": "Announced $13M Series A Led by Seligman Ventures",
+          "summary": "Announced a $13M Series A round led by Seligman Ventures to scale low-latency voice agents and Lightning speech models.",
+          "signal_tags": ["voice", "tts", "low-latency", "speech-ai"],
+          "source_url": "https://smallest.ai",
+          "source_published_at": "2026-07-31",
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        }
+      ]
+    },
+    {
+      "slug": "neysa",
+      "name": "Neysa",
+      "one_liner": "Indian AI acceleration cloud platform providing Velocis GPU orchestration, observability, and managed AI infrastructure.",
+      "sector": "AI Cloud & GPU Infrastructure",
+      "stage": "Growth",
+      "city": "Mumbai",
+      "website_url": "https://neysa.ai",
+      "careers_url": null,
+      "tech_stack_tags": ["kubernetes", "gpu", "mlops", "python", "cloud-infra", "observability", "networking"],
+      "problem_tags": ["gpu-orchestration", "sovereign-cloud", "inference-serving", "enterprise-mlops"],
+      "is_explicitly_hiring": false,
+      "hiring_source_url": null,
+      "source_urls": [
+        "https://neysa.ai"
+      ],
+      "evidence_status": "source_reviewed",
+      "review_status": "source_reviewed",
+      "captured_at": "2026-12-05",
+      "is_synthetic_fixture": false,
+      "founders": [
+        {
+          "slug": "sharad-sanghi",
+          "full_name": "Sharad Sanghi",
+          "role": "Co-Founder & CEO",
+          "bio_summary": "Co-founder & CEO of Neysa; previously founded Netmagic and led NTT Global Data Centers in India.",
+          "background_tags": ["data-centers", "cloud-infrastructure", "netmagic", "enterprise-infra"],
+          "source_url": "https://neysa.ai",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false
+        },
+        {
+          "slug": "anindya-das",
+          "full_name": "Anindya Das",
+          "role": "Co-Founder & CTO",
+          "bio_summary": "Co-founder & CTO of Neysa; veteran infrastructure architect leading the Neysa Velocis AI acceleration cloud platform.",
+          "background_tags": ["cloud-architecture", "gpu-clusters", "mlops", "systems-engineering"],
+          "source_url": "https://neysa.ai",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false
+        }
+      ],
+      "signals": [
+        {
+          "founder_slug": "sharad-sanghi",
+          "signal_type": "funding",
+          "title": "Announced $1.2B Capital Raise Led by Blackstone",
+          "summary": "Entered definitive agreements for up to $600M equity led by Blackstone plus $600M planned debt financing to deploy 20,000+ GPUs in India.",
+          "signal_tags": ["gpu", "cloud-infra", "sovereign-cloud", "mlops"],
+          "source_url": "https://neysa.ai",
+          "source_published_at": "2026-02-16",
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        }
+      ]
+    },
+    {
+      "slug": "hoppscotch",
+      "name": "Hoppscotch",
+      "one_liner": "Open-source, lightweight API development ecosystem supporting REST, GraphQL, WebSocket, and AI MCP integrations.",
+      "sector": "Developer Tools & APIs",
+      "stage": "Seed",
+      "city": "Kochi / Remote",
+      "website_url": "https://hoppscotch.com",
+      "careers_url": null,
+      "tech_stack_tags": ["typescript", "vue", "react", "rust", "graphql", "rest", "api", "mcp", "open-source"],
+      "problem_tags": ["api-testing", "developer-experience", "openapi", "local-first"],
+      "is_explicitly_hiring": false,
+      "hiring_source_url": null,
+      "source_urls": [
+        "https://github.com/hoppscotch/hoppscotch",
+        "https://github.com/hoppscotch/hoppscotch/releases"
+      ],
+      "evidence_status": "source_reviewed",
+      "review_status": "source_reviewed",
+      "captured_at": "2026-12-05",
+      "is_synthetic_fixture": false,
+      "founders": [
+        {
+          "slug": "liyas-thomas",
+          "full_name": "Liyas Thomas",
+          "role": "Founder & CEO",
+          "bio_summary": "Founder & CEO of Hoppscotch; created the open-source API development suite from Kerala and scaled global contributor adoption.",
+          "background_tags": ["open-source", "api-tooling", "frontend-systems", "devtools"],
+          "source_url": "https://github.com/liyasthomas",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false,
+          "linkedin_url": "https://www.linkedin.com/in/liyasthomas",
+          "x_url": "https://twitter.com/liyasthomas",
+          "github_url": "https://github.com/liyasthomas"
+        }
+      ],
+      "signals": [
+        {
+          "founder_slug": "liyas-thomas",
+          "signal_type": "oss_release",
+          "title": "Hoppscotch v2026.11.x & v2026.8.0 MCP Server Releases",
+          "summary": "Shipped unified REST/GraphQL workspaces, Hoppscotch MCP Server for AI coding assistants, and November 2026 workspace overlay updates.",
+          "signal_tags": ["typescript", "api", "mcp", "graphql", "open-source"],
+          "source_url": "https://github.com/hoppscotch/hoppscotch/releases",
+          "source_published_at": null,
+          "captured_at": "2026-12-05",
+          "confidence": "medium",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        }
+      ]
+    },
+    {
+      "slug": "chatwoot",
+      "name": "Chatwoot",
+      "one_liner": "Open-source omnichannel customer engagement and support platform built with Ruby on Rails and Vue/TypeScript.",
+      "sector": "Developer Tools & SaaS",
+      "stage": "Seed",
+      "city": "Bengaluru / Remote",
+      "website_url": "https://www.chatwoot.com",
+      "careers_url": "https://www.chatwoot.com/careers",
+      "tech_stack_tags": ["ruby", "rails", "postgresql", "redis", "typescript", "vue", "open-source", "api"],
+      "problem_tags": ["customer-support", "omnichannel-inbox", "self-hosted-saas", "open-source"],
+      "is_explicitly_hiring": true,
+      "hiring_source_url": "https://www.chatwoot.com/careers",
+      "source_urls": [
+        "https://www.chatwoot.com",
+        "https://www.chatwoot.com/careers",
+        "https://github.com/chatwoot/chatwoot/releases"
+      ],
+      "evidence_status": "source_reviewed",
+      "review_status": "source_reviewed",
+      "captured_at": "2026-12-05",
+      "is_synthetic_fixture": false,
+      "founders": [
+        {
+          "slug": "pranav-raj-s",
+          "full_name": "Pranav Raj S",
+          "role": "Co-Founder & CEO",
+          "bio_summary": "Co-founder & CEO of Chatwoot (YC W21); leads product and open-source ecosystem growth.",
+          "background_tags": ["yc-w21", "open-source", "saas", "ruby-on-rails"],
+          "source_url": "https://github.com/chatwoot/chatwoot",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false,
+          "linkedin_url": "https://www.linkedin.com/in/pranavrajs",
+          "x_url": "https://twitter.com/pranavrajs",
+          "github_url": "https://github.com/pranavrajs"
+        },
+        {
+          "slug": "sojan-jose",
+          "full_name": "Sojan Jose",
+          "role": "Co-Founder & CTO",
+          "bio_summary": "Co-founder & CTO of Chatwoot; oversees platform architecture and open-source engineering velocity.",
+          "background_tags": ["yc-w21", "open-source", "rails-architecture", "backend-systems"],
+          "source_url": "https://github.com/chatwoot/chatwoot",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false
+        }
+      ],
+      "signals": [
+        {
+          "signal_type": "hiring",
+          "title": "Open Roles & Engineering Guidelines on Chatwoot Careers",
+          "summary": "Official Chatwoot careers page lists active hiring details and contributor-friendly application guidelines.",
+          "signal_tags": ["ruby", "rails", "typescript", "open-source"],
+          "source_url": "https://www.chatwoot.com/careers",
+          "source_published_at": null,
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": true
+        },
+        {
+          "signal_type": "oss_release",
+          "title": "Chatwoot v4.18–v4.20 Monthly Releases & Security Hardening",
+          "summary": "Shipped October–November 2026 release train including authorization patches and platform improvements on GitHub.",
+          "signal_tags": ["open-source", "security", "rails", "saas"],
+          "source_url": "https://github.com/chatwoot/chatwoot/releases",
+          "source_published_at": null,
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        }
+      ]
+    },
+    {
+      "slug": "decentro",
+      "name": "Decentro",
+      "one_liner": "Automated API banking and financial infrastructure platform enabling KYC, virtual accounts, payments, and embedded credit.",
+      "sector": "Fintech & Banking Infra",
+      "stage": "Series B",
+      "city": "Bengaluru",
+      "website_url": "https://decentro.tech",
+      "careers_url": "https://decentro.tech",
+      "tech_stack_tags": ["python", "java", "api", "postgresql", "microservices", "fintech", "kyc", "payments"],
+      "problem_tags": ["api-banking", "embedded-finance", "kyc-workflows", "upi-payments"],
+      "is_explicitly_hiring": false,
+      "hiring_source_url": null,
+      "source_urls": [
+        "https://decentro.tech"
+      ],
+      "evidence_status": "source_reviewed",
+      "review_status": "source_reviewed",
+      "captured_at": "2026-12-05",
+      "is_synthetic_fixture": false,
+      "founders": [
+        {
+          "slug": "rohit-taneja",
+          "full_name": "Rohit Taneja",
+          "role": "Co-Founder & CEO",
+          "bio_summary": "Co-founder & CEO of Decentro (YC S20); previously founded Mypoolin and leads Decentro's API banking infrastructure.",
+          "background_tags": ["yc-s20", "fintech", "payments-infra", "api-banking"],
+          "source_url": "https://decentro.tech",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false
+        },
+        {
+          "slug": "pratik-daudkhane",
+          "full_name": "Pratik Daudkhane",
+          "role": "Co-Founder",
+          "bio_summary": "Co-founder of Decentro; leads banking partnerships, financial infrastructure productization, and enterprise scaling.",
+          "background_tags": ["yc-s20", "fintech", "banking-partnerships", "compliance-infra"],
+          "source_url": "https://decentro.tech",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false
+        }
+      ],
+      "signals": [
+        {
+          "founder_slug": "rohit-taneja",
+          "signal_type": "partnership",
+          "title": "Named Fintech Company of the Year at India Fintech Awards 2026",
+          "summary": "Recognized for embedded finance and core API infrastructure modules Flow and Fabric at the India Fintech Awards 2026.",
+          "signal_tags": ["api-banking", "embedded-finance", "fintech"],
+          "source_url": "https://decentro.tech",
+          "source_published_at": "2026-09-03",
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        },
+        {
+          "signal_type": "engineering_blog",
+          "title": "Published Rewind 2025 Infrastructure Retrospective",
+          "summary": "Detailed enterprise reliability hardening across Flow and Fabric identity/financial modules.",
+          "signal_tags": ["fintech", "kyc", "api", "reliability"],
+          "source_url": "https://decentro.tech",
+          "source_published_at": "2025-12-29",
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        }
+      ]
+    },
+    {
+      "slug": "exponent-energy",
+      "name": "Exponent Energy",
+      "one_liner": "Full-stack rapid EV charging company building proprietary e^pack battery packs and e^pump 15-minute charging stations.",
+      "sector": "ClimateTech & EV Infrastructure",
+      "stage": "Series B",
+      "city": "Bengaluru",
+      "website_url": "https://exponent.energy",
+      "careers_url": null,
+      "tech_stack_tags": ["embedded", "bms", "iot", "telemetry", "python", "cloud", "power-electronics"],
+      "problem_tags": ["rapid-charging", "thermal-management", "commercial-ev", "battery-analytics"],
+      "is_explicitly_hiring": false,
+      "hiring_source_url": null,
+      "source_urls": [
+        "https://exponent.energy"
+      ],
+      "evidence_status": "source_reviewed",
+      "review_status": "source_reviewed",
+      "captured_at": "2026-12-05",
+      "is_synthetic_fixture": false,
+      "founders": [
+        {
+          "slug": "arun-vinayak",
+          "full_name": "Arun Vinayak",
+          "role": "Co-Founder & CEO",
+          "bio_summary": "Co-founder & CEO of Exponent Energy; previously Chief Product Officer at Ather Energy leading battery & vehicle engineering.",
+          "background_tags": ["ev-hardware", "battery-systems", "ex-ather", "climatetech"],
+          "source_url": "https://exponent.energy",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false
+        }
+      ],
+      "signals": [
+        {
+          "founder_slug": "arun-vinayak",
+          "signal_type": "funding",
+          "title": "Raised ₹200 Crore Series B2 Co-Led by 360 ONE & TDK Ventures",
+          "summary": "Closed ₹200 crore (~$21.1M) Series B2 round to expand 15-minute commercial EV rapid-charging stations across India.",
+          "signal_tags": ["ev", "bms", "rapid-charging", "climatetech"],
+          "source_url": "https://exponent.energy",
+          "source_published_at": "2026-06-11",
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        }
+      ]
+    },
+    {
+      "slug": "agnikul-cosmos",
+      "name": "Agnikul Cosmos",
+      "one_liner": "IIT Madras-incubated aerospace startup building customizable Agnibaan rockets powered by 3D-printed semi-cryogenic engines.",
+      "sector": "SpaceTech & Aerospace",
+      "stage": "Growth",
+      "city": "Chennai",
+      "website_url": "https://agnikul.in",
+      "careers_url": null,
+      "tech_stack_tags": ["c++", "embedded", "simulation", "telemetry", "propulsion", "avionics", "python"],
+      "problem_tags": ["orbital-launch", "reusable-rockets", "additive-manufacturing", "flight-software"],
+      "is_explicitly_hiring": false,
+      "hiring_source_url": null,
+      "source_urls": [
+        "https://agnikul.in"
+      ],
+      "evidence_status": "source_reviewed",
+      "review_status": "source_reviewed",
+      "captured_at": "2026-12-05",
+      "is_synthetic_fixture": false,
+      "founders": [
+        {
+          "slug": "srinath-ravichandran",
+          "full_name": "Srinath Ravichandran",
+          "role": "Co-Founder & CEO",
+          "bio_summary": "Co-founder & CEO of Agnikul Cosmos; aerospace engineer leading India's private launchpad and 3D-printed rocket engine programs.",
+          "background_tags": ["aerospace", "iit-madras", "spacetech", "propulsion"],
+          "source_url": "https://agnikul.in",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false
+        }
+      ],
+      "signals": [
+        {
+          "founder_slug": "srinath-ravichandran",
+          "signal_type": "product_launch",
+          "title": "Highlighted Stage Test Integration Facility (STIF) in Chennai",
+          "summary": "Showcased STIF infrastructure built to test reusable rocket stages under flight-like conditions ahead of Mission-02.",
+          "signal_tags": ["aerospace", "testing", "reusable-rockets", "telemetry"],
+          "source_url": "https://agnikul.in",
+          "source_published_at": "2026-09-08",
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        },
+        {
+          "signal_type": "product_launch",
+          "title": "Completed Four-Engine Semi-Cryogenic Cluster Hot-Fire Test",
+          "summary": "Successfully conducted a simultaneous four-engine cluster test of 3D-printed electric motor-driven semi-cryogenic engines.",
+          "signal_tags": ["propulsion", "simulation", "aerospace"],
+          "source_url": "https://agnikul.in",
+          "source_published_at": "2026-05-19",
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        }
+      ]
+    },
+    {
+      "slug": "pixxel",
+      "name": "Pixxel",
+      "one_liner": "Space-tech company building hyperspectral Earth-observation satellite constellations and the Aurora planetary analytics platform.",
+      "sector": "SpaceTech & Geospatial AI",
+      "stage": "Growth",
+      "city": "Bengaluru",
+      "website_url": "https://www.pixxel.space",
+      "careers_url": null,
+      "tech_stack_tags": ["python", "computer-vision", "geospatial", "satellite-telemetry", "pytorch", "data-pipelines"],
+      "problem_tags": ["hyperspectral-imaging", "earth-observation", "climate-analytics", "satellite-manufacturing"],
+      "is_explicitly_hiring": false,
+      "hiring_source_url": null,
+      "source_urls": [
+        "https://www.pixxel.space"
+      ],
+      "evidence_status": "source_reviewed",
+      "review_status": "source_reviewed",
+      "captured_at": "2026-12-05",
+      "is_synthetic_fixture": false,
+      "founders": [
+        {
+          "slug": "awais-ahmed",
+          "full_name": "Awais Ahmed",
+          "role": "Co-Founder & CEO",
+          "bio_summary": "Co-founder & CEO of Pixxel; BITS Pilani alumnus and Hyperloop India founding member building commercial hyperspectral satellites.",
+          "background_tags": ["bits-pilani", "spacetech", "earth-observation", "geospatial-ai"],
+          "source_url": "https://www.pixxel.space",
+          "captured_at": "2026-12-05",
+          "evidence_status": "source_reviewed",
+          "review_status": "source_reviewed",
+          "email": null,
+          "email_publicly_listed": false,
+          "email_source_url": null,
+          "email_deliverability_checked": "none",
+          "founder_ownership_confirmed": false
+        }
+      ],
+      "signals": [
+        {
+          "founder_slug": "awais-ahmed",
+          "signal_type": "product_launch",
+          "title": "Launched First Three Firefly Hyperspectral Satellites on Falcon 9",
+          "summary": "Deployed initial 5-meter resolution commercial hyperspectral satellites aboard SpaceX Transporter-12 in January 2025.",
+          "signal_tags": ["hyperspectral", "satellite", "geospatial", "earth-observation"],
+          "source_url": "https://www.pixxel.space",
+          "source_published_at": "2025-01-14",
+          "captured_at": "2026-12-05",
+          "confidence": "high",
+          "review_status": "source_reviewed",
+          "is_hiring_signal": false
+        },
+        {
+          "signal_type": "product_launch",
+          "title": "GigaPixxel Hyperspectral Satellite Manufacturing Facility Plan",
+          "summary": "Planned 2.5 lakh sq. ft. satellite manufacturing facility near Bengaluru airport; exact announcement day unconfirmed in summary.",
+          "signal_tags": ["satellite-manufacturing", "spacetech", "bengaluru"],
+          "source_url": "https://www.pixxel.space",
+          "source_published_at": null,
+          "captured_at": "2026-12-05",
+          "confidence": "medium",
+          "review_status": "pending_review",
+          "is_hiring_signal": false
+        }
+      ]
+    }
+  ]
+}
