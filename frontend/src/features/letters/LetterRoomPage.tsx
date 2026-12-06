@@ -80,15 +80,15 @@ export function LetterRoomPage() {
       setSubject(l.subject);
       setBody(l.body);
       setChannel(l.recommended_channel);
-      if (r.candidate_test_email && !testDestination) {
-        setTestDestination(r.candidate_test_email);
+      if (r.candidate_test_email) {
+        setTestDestination((prev) => prev || r.candidate_test_email || '');
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : 'Failed to load Letter Room.');
     } finally {
       setLoading(false);
     }
-  }, [letterId, testDestination]);
+  }, [letterId]);
 
   useEffect(() => {
     void loadWorkspace();

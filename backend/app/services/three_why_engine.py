@@ -1,8 +1,10 @@
 from datetime import date, datetime, timezone
 import re
+import threading
 from typing import Any, Optional
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
@@ -652,42 +654,63 @@ def _upsert_thesis(
     return thesis
 
 
+_MATCH_CALC_LOCKS_GUARD = threading.Lock()
+_MATCH_CALC_LOCKS: dict[int, threading.Lock] = {}
+
+
+def _get_candidate_calc_lock(candidate_id: int) -> threading.Lock:
+    with _MATCH_CALC_LOCKS_GUARD:
+        lock = _MATCH_CALC_LOCKS.get(candidate_id)
+        if lock is None:
+            lock = threading.Lock()
+            _MATCH_CALC_LOCKS[candidate_id] = lock
+        return lock
+
+
 def calculate_founder_matches_for_candidate(
     db: Session,
     candidate_id: int,
     reference_date: Optional[date] = None,
 ) -> list[ContactThesis]:
     """Compute and persist ContactTheses for all curated founders for a given candidate."""
-    candidate = db.scalar(
-        select(CandidateProfile)
-        .options(selectinload(CandidateProfile.proofs))
-        .where(CandidateProfile.id == candidate_id)
-    )
-    if candidate is None:
-        raise ValueError(f"CandidateProfile {candidate_id} not found")
+    with _get_candidate_calc_lock(candidate_id):
+        candidate = db.scalar(
+            select(CandidateProfile)
+            .options(selectinload(CandidateProfile.proofs))
+            .where(CandidateProfile.id == candidate_id)
+        )
+        if candidate is None:
+            raise ValueError(f"CandidateProfile {candidate_id} not found")
 
-    startups = list(
-        db.scalars(
-            select(Startup)
-            .options(selectinload(Startup.founders), selectinload(Startup.signals))
-            .where(Startup.is_synthetic_fixture.is_(False))
-            .order_by(Startup.id.asc())
-        ).all()
-    )
+        startups = list(
+            db.scalars(
+                select(Startup)
+                .options(selectinload(Startup.founders), selectinload(Startup.signals))
+                .where(Startup.is_synthetic_fixture.is_(False))
+                .order_by(Startup.id.asc())
+            ).all()
+        )
 
-    theses: list[ContactThesis] = []
-    for startup in startups:
-        for founder in startup.founders:
-            computed = evaluate_contact_thesis(candidate, startup, founder, reference_date=reference_date)
-            thesis = _upsert_thesis(db, candidate, startup, founder, computed)
-            theses.append(thesis)
+        for attempt in range(2):
+            theses: list[ContactThesis] = []
+            for startup in startups:
+                for founder in startup.founders:
+                    computed = evaluate_contact_thesis(candidate, startup, founder, reference_date=reference_date)
+                    thesis = _upsert_thesis(db, candidate, startup, founder, computed)
+                    theses.append(thesis)
+            try:
+                db.commit()
+                break
+            except IntegrityError:
+                db.rollback()
+                if attempt == 1:
+                    raise
 
-    db.commit()
-    for t in theses:
-        db.refresh(t)
+        for t in theses:
+            db.refresh(t)
 
-    theses.sort(key=lambda t: (-t.overall_rank_score, -t.contribution_potential, t.founder_id))
-    return theses
+        theses.sort(key=lambda t: (-t.overall_rank_score, -t.contribution_potential, t.founder_id))
+        return theses
 
 
 def regenerate_single_thesis(

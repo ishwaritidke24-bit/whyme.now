@@ -15,22 +15,27 @@ def create_app() -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept"],
     )
 
     # SECURITY / PRIVACY WARNING:
     # Authentication is not implemented yet. Private uploaded CVs are stored outside static routes
     # and never served publicly, and personal candidate profiles/CVs must NOT be deployed to a
-    # publicly accessible instance without access controls. Use synthetic fixtures for public demos.
+    # publicly accessible instance without access controls. Set SYNTHETIC_DEMO_ONLY=true for any
+    # unauthenticated public demo deployment.
     app.include_router(candidates_router)
     app.include_router(intelligence_router)
 
     @app.get("/api/health", tags=["Health"])
-    def health_check() -> dict[str, str]:
-        return {"status": "ok", "app": settings.app_name}
+    def health_check() -> dict[str, object]:
+        return {
+            "status": "ok",
+            "app": settings.app_name,
+            "synthetic_demo_only": settings.synthetic_demo_only,
+        }
 
     return app
 

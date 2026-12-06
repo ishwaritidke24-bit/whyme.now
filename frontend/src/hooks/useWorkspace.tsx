@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type {
   CandidateProfile,
@@ -40,25 +40,37 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [loadingProfile, setLoadingProfile] = useState<boolean>(true);
   const [loadingMatches, setLoadingMatches] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlightMatchesRef = useRef<Map<number, Promise<RankedFounderMatch[]>>>(new Map());
 
   const clearError = useCallback(() => setError(null), []);
 
   const loadMatchesFor = useCallback(async (candidateId: number) => {
-    setLoadingMatches(true);
-    try {
-      let existing = await api.listRankedFounders(candidateId);
-      if (existing.length === 0) {
-        existing = await api.calculateMatches(candidateId);
-      }
-      setMatches(existing);
-      return existing;
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.detail : 'Failed to load ranked founder matches.';
-      setError(msg);
-      return [];
-    } finally {
-      setLoadingMatches(false);
+    const existingPromise = inFlightMatchesRef.current.get(candidateId);
+    if (existingPromise) {
+      return existingPromise;
     }
+
+    const work = (async () => {
+      setLoadingMatches(true);
+      try {
+        let existing = await api.listRankedFounders(candidateId);
+        if (existing.length === 0) {
+          existing = await api.calculateMatches(candidateId);
+        }
+        setMatches(existing);
+        return existing;
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.detail : 'Failed to load ranked founder matches.';
+        setError(msg);
+        return [];
+      } finally {
+        inFlightMatchesRef.current.delete(candidateId);
+        setLoadingMatches(false);
+      }
+    })();
+
+    inFlightMatchesRef.current.set(candidateId, work);
+    return work;
   }, []);
 
   const selectCandidate = useCallback(

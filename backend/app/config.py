@@ -1,7 +1,9 @@
 from datetime import date
+import json
 from pathlib import Path
 from typing import Optional
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,6 +34,27 @@ class Settings(BaseSettings):
 
     # Fixed reference date for reproducible deterministic scoring (ISO YYYY-MM-DD)
     fixed_reference_date: Optional[date] = date(2026, 12, 5)
+
+    # Deployment / public demo safety controls
+    # When synthetic_demo_only=True, personal CV uploads, destructive reset/delete endpoints,
+    # non-synthetic candidate profiles, and outbound SMTP test sends are disabled.
+    synthetic_demo_only: bool = False
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_cors_origins(cls, value: object) -> list[str]:
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                parsed = json.loads(raw)
+                return [str(x).strip() for x in parsed if str(x).strip()]
+            return [part.strip() for part in raw.split(",") if part.strip()]
+        if isinstance(value, list):
+            return [str(x).strip() for x in value if str(x).strip()]
+        return ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     # Candidate test-email OTP security controls
     otp_expiry_seconds: int = 900  # 15 minutes

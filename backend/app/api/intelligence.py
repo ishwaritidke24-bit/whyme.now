@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.config import settings
 from app.database import get_db
 from app.models import (
     CandidateProfile,
@@ -53,6 +54,14 @@ from app.services.three_why_engine import (
 router = APIRouter(prefix="/api", tags=["Three-Why Intelligence"])
 
 
+def _assert_candidate_demo_allowed(candidate: CandidateProfile) -> None:
+    if settings.synthetic_demo_only and not candidate.is_synthetic_fixture:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Personal candidate data is inaccessible in public synthetic-only demo mode.",
+        )
+
+
 def _load_thesis_or_404(db: Session, thesis_id: int) -> ContactThesis:
     thesis = db.scalar(
         select(ContactThesis)
@@ -65,6 +74,7 @@ def _load_thesis_or_404(db: Session, thesis_id: int) -> ContactThesis:
     )
     if thesis is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contact Thesis not found.")
+    _assert_candidate_demo_allowed(thesis.candidate)
     return thesis
 
 
@@ -205,6 +215,10 @@ def calculate_founder_matches(
     payload: Optional[CalculateMatchesRequest] = None,
     db: Session = Depends(get_db),
 ) -> list[RankedFounderMatchResponse]:
+    candidate = db.get(CandidateProfile, candidate_id)
+    if candidate is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate profile not found.")
+    _assert_candidate_demo_allowed(candidate)
     ref_date = payload.reference_date if payload else None
     try:
         theses = calculate_founder_matches_for_candidate(db, candidate_id, reference_date=ref_date)
@@ -235,6 +249,7 @@ def list_ranked_founders(
     candidate = db.get(CandidateProfile, candidate_id)
     if candidate is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate profile not found.")
+    _assert_candidate_demo_allowed(candidate)
 
     stmt = (
         select(ContactThesis)
@@ -310,6 +325,7 @@ def regenerate_contact_thesis(
     payload: Optional[CalculateMatchesRequest] = None,
     db: Session = Depends(get_db),
 ) -> ContactThesisResponse:
+    _load_thesis_or_404(db, thesis_id)
     ref_date = payload.reference_date if payload else None
     try:
         regenerate_single_thesis(db, thesis_id, reference_date=ref_date)
@@ -325,6 +341,7 @@ def regenerate_contact_thesis(
 
 @router.post("/theses/{thesis_id}/letters", response_model=OutreachLetterResponse, status_code=status.HTTP_201_CREATED)
 def generate_outreach_letter(thesis_id: int, db: Session = Depends(get_db)) -> OutreachLetter:
+    _load_thesis_or_404(db, thesis_id)
     try:
         return create_draft_for_thesis(db, thesis_id)
     except ValueError as exc:
@@ -504,6 +521,14 @@ def test_send_to_candidate(
     db: Session = Depends(get_db),
     transport: EmailTransport = Depends(get_default_email_transport),
 ) -> CandidateTestSendResponse:
+    if settings.synthetic_demo_only:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Outbound SMTP test sending is disabled in public synthetic-only demo mode. "
+                "Use Copy Draft or Export w/ Citations instead."
+            ),
+        )
     letter, thesis = _load_letter_with_thesis_or_404(db, letter_id)
     try:
         res = send_candidate_test_email(
@@ -535,8 +560,10 @@ def copy_or_export_letter(
 
 @router.get("/candidates/{candidate_id}/log", response_model=list[RelationshipEventResponse])
 def list_candidate_relationship_log(candidate_id: int, db: Session = Depends(get_db)) -> list[RelationshipEvent]:
-    if db.get(CandidateProfile, candidate_id) is None:
+    candidate = db.get(CandidateProfile, candidate_id)
+    if candidate is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate profile not found.")
+    _assert_candidate_demo_allowed(candidate)
     stmt = (
         select(RelationshipEvent)
         .join(ContactThesis, RelationshipEvent.thesis_id == ContactThesis.id)

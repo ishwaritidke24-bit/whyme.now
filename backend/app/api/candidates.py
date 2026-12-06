@@ -50,6 +50,14 @@ def _get_upload_dir() -> Path:
     return Path(settings.cv_upload_dir)
 
 
+def _require_full_local_mode(action_label: str) -> None:
+    if settings.synthetic_demo_only:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"{action_label} is disabled in public synthetic-only demo mode.",
+        )
+
+
 def _load_profile_or_404(db: Session, candidate_id: int) -> CandidateProfile:
     stmt = (
         select(CandidateProfile)
@@ -59,10 +67,16 @@ def _load_profile_or_404(db: Session, candidate_id: int) -> CandidateProfile:
     profile = db.scalar(stmt)
     if profile is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate profile not found.")
+    if settings.synthetic_demo_only and not profile.is_synthetic_fixture:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Personal candidate profiles are inaccessible in public synthetic-only demo mode.",
+        )
     return profile
 
 
 def _load_proof_or_404(db: Session, candidate_id: int, proof_id: int) -> CandidateProof:
+    _load_profile_or_404(db, candidate_id)
     proof = db.scalar(
         select(CandidateProof).where(
             CandidateProof.id == proof_id,
@@ -76,7 +90,10 @@ def _load_proof_or_404(db: Session, candidate_id: int, proof_id: int) -> Candida
 
 @router.get("", response_model=list[CandidateProfileSummary])
 def list_candidates(db: Session = Depends(get_db)) -> list[CandidateProfile]:
-    stmt = select(CandidateProfile).order_by(CandidateProfile.updated_at.desc(), CandidateProfile.id.desc())
+    stmt = select(CandidateProfile)
+    if settings.synthetic_demo_only:
+        stmt = stmt.where(CandidateProfile.is_synthetic_fixture.is_(True))
+    stmt = stmt.order_by(CandidateProfile.updated_at.desc(), CandidateProfile.id.desc())
     return list(db.scalars(stmt).all())
 
 
@@ -97,6 +114,7 @@ async def upload_cv(
     Validate and extract a candidate PDF CV via PyMuPDF.
     Never infers or auto-confirms candidate goals; preserves page provenance (e.g. 'CV p.1').
     """
+    _require_full_local_mode("Personal PDF CV upload")
     upload_dir = _get_upload_dir()
     try:
         raw_bytes = await read_bounded_upload_bytes(file, settings.max_cv_upload_bytes)
@@ -268,6 +286,7 @@ def request_test_email_verification(
     Issue a hashed, expiring, rate-limited, one-time ownership OTP to candidate.test_email via SMTP.
     Blocks founder addresses and never logs or exposes plaintext codes.
     """
+    _require_full_local_mode("Outbound SMTP test-email verification")
     profile = _load_profile_or_404(db, candidate_id)
     if not profile.test_email:
         raise HTTPException(
@@ -564,6 +583,7 @@ def mark_proof_externally_corroborated(
 
 @router.delete("/{candidate_id}/proofs/{proof_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_candidate_proof(candidate_id: int, proof_id: int, db: Session = Depends(get_db)) -> None:
+    _require_full_local_mode("Destructive proof deletion")
     proof = _load_proof_or_404(db, candidate_id, proof_id)
     db.delete(proof)
     db.commit()
@@ -575,6 +595,7 @@ def reset_candidate_data(
     db: Session = Depends(get_db),
 ) -> CandidateDeleteResponse:
     """Delete candidate profiles, extracted text, proofs, theses, and stored private CV files."""
+    _require_full_local_mode("Destructive candidate reset")
     stmt = select(CandidateProfile)
     if not include_synthetic:
         stmt = stmt.where(CandidateProfile.is_synthetic_fixture.is_(False))
@@ -600,6 +621,7 @@ def reset_candidate_data(
 @router.delete("/{candidate_id}", response_model=CandidateDeleteResponse)
 def delete_candidate_profile(candidate_id: int, db: Session = Depends(get_db)) -> CandidateDeleteResponse:
     """Permanently delete a candidate profile, all cascading data, and any stored CV file."""
+    _require_full_local_mode("Destructive candidate deletion")
     profile = _load_profile_or_404(db, candidate_id)
     upload_dir = _get_upload_dir()
     deleted_files = 1 if delete_stored_cv_file(profile.stored_cv_filename, upload_dir=upload_dir) else 0
