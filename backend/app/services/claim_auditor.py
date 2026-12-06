@@ -38,6 +38,42 @@ PURE_SALUTATION_RE = re.compile(
     re.IGNORECASE,
 )
 
+CONTEXTUAL_QUALIFIERS: tuple[str, ...] = (
+    "production",
+    "prod",
+    "staging",
+    "enterprise",
+    "at scale",
+    "live traffic",
+    "live users",
+    "real-world",
+    "benchmark",
+    "benchmarks",
+    "load test",
+    "gpu cluster",
+    "multi-node",
+    "synthetic",
+    "local test",
+    "local benchmark",
+    "p99",
+    "p95",
+    "p50",
+    "ttfb",
+    "time-to-first-byte",
+    "tail latency",
+    "throughput",
+    "qps",
+    "rps",
+    "concurrency",
+    "zero downtime",
+    "sla",
+    "independently verified",
+    "audited",
+    "certified",
+    "peer-reviewed",
+    "patented",
+)
+
 
 ABBREVIATIONS = ("Dr.", "Mr.", "Ms.", "Mrs.", "Prof.", "Sr.", "Jr.")
 
@@ -78,6 +114,15 @@ def _extract_tech_mentions(text: str) -> set[str]:
         if re.search(r"(?<![a-z0-9])" + re.escape(kw) + r"(?![a-z0-9])", lowered):
             norm = "go" if kw == "golang" else "postgresql" if kw == "postgres" else kw
             found.add(norm)
+    return found
+
+
+def _extract_contextual_qualifiers(text: str) -> set[str]:
+    lowered = text.lower()
+    found: set[str] = set()
+    for q in CONTEXTUAL_QUALIFIERS:
+        if re.search(r"(?<![a-z0-9])" + re.escape(q) + r"(?![a-z0-9])", lowered):
+            found.add(q)
     return found
 
 
@@ -151,6 +196,7 @@ def _check_sentence_against_context(
     all_other_startup_names: list[str],
     allowed_numbers: set[str],
     allowed_tech: set[str],
+    allowed_context: set[str],
 ) -> list[dict[str, Any]]:
     flags: list[dict[str, Any]] = []
 
@@ -208,6 +254,21 @@ def _check_sentence_against_context(
             }
         )
 
+    sent_context = _extract_contextual_qualifiers(sentence)
+    unexpected_context = sorted(q for q in sent_context if q not in allowed_context)
+    if unexpected_context:
+        flags.append(
+            {
+                "sentence_index": sentence_index,
+                "text_span": sentence,
+                "reason_code": "UNSUPPORTED_CONTEXTUAL_ADDITION",
+                "message": (
+                    "Introduced benchmark environment, latency category, or scope qualifier not present in "
+                    f"bound evidence: {', '.join(unexpected_context)}."
+                ),
+            }
+        )
+
     lowered = sentence.lower()
     mismatched_entities = [
         name for name in all_other_startup_names
@@ -249,21 +310,26 @@ def audit_letter_in_memory(
 
     candidate_allowed_tech: set[str] = {t.lower() for t in (candidate.extracted_skills or [])}
     candidate_allowed_numbers: set[str] = set()
+    candidate_allowed_context: set[str] = set()
     for p in candidate.proofs:
         candidate_allowed_tech.update(t.lower() for t in (p.tech_tags or []))
         proof_text = f"{p.title} {p.description} {p.impact_note or ''}"
         candidate_allowed_tech.update(_extract_tech_mentions(proof_text))
         candidate_allowed_numbers.update(_extract_numbers(proof_text))
+        candidate_allowed_context.update(_extract_contextual_qualifiers(proof_text))
     startup_allowed_tech = {t.lower() for t in (startup.tech_stack_tags or [])}
     signal_allowed_numbers: set[str] = set()
     signal_allowed_tech: set[str] = set()
+    signal_allowed_context: set[str] = set()
     for s in startup.signals:
         sig_text = f"{s.title} {s.summary} {s.source_published_at or ''}"
         signal_allowed_numbers.update(_extract_numbers(sig_text))
         signal_allowed_tech.update(t.lower() for t in (s.signal_tags or []))
         signal_allowed_tech.update(_extract_tech_mentions(sig_text))
+        signal_allowed_context.update(_extract_contextual_qualifiers(sig_text))
     global_allowed_tech = candidate_allowed_tech | startup_allowed_tech | signal_allowed_tech
     global_allowed_numbers = candidate_allowed_numbers | signal_allowed_numbers
+    global_allowed_context = candidate_allowed_context | signal_allowed_context
 
     sentences = split_letter_sentences(letter.body)
     existing_by_text: dict[str, dict[str, Any]] = {}
@@ -320,6 +386,7 @@ def audit_letter_in_memory(
                 record_nums = _extract_numbers(corpus_text) | (
                     _extract_numbers(matched_binding.get("bound_snapshot", {}).get("original_text", ""))
                 )
+                record_context = _extract_contextual_qualifiers(corpus_text)
                 sent_flags = _check_sentence_against_context(
                     sentence=sent,
                     sentence_index=idx,
@@ -329,6 +396,7 @@ def audit_letter_in_memory(
                     all_other_startup_names=other_startup_names,
                     allowed_numbers=record_nums if matched_binding["attribution_status"] == "valid" else global_allowed_numbers,
                     allowed_tech=global_allowed_tech,
+                    allowed_context=record_context if matched_binding["attribution_status"] == "valid" else global_allowed_context,
                 )
                 if matched_binding.get("attribution_status") == "incomplete_placeholder":
                     if not any(f["reason_code"] == "INCOMPLETE_EVIDENCE_PLACEHOLDER" for f in sent_flags):
@@ -370,6 +438,15 @@ def audit_letter_in_memory(
         if prior_at_idx is not None:
             prior_nums = set(prior_at_idx.get("bound_snapshot", {}).get("allowed_numbers") or [])
             prior_tech = {t.lower() for t in (prior_at_idx.get("bound_snapshot", {}).get("allowed_tech") or [])} | global_allowed_tech
+            prior_context = set(prior_at_idx.get("bound_snapshot", {}).get("allowed_context") or [])
+            if not prior_context:
+                try:
+                    _, _, prior_corpus = _resolve_evidence_record(
+                        db, thesis, prior_at_idx["evidence_table"], prior_at_idx["evidence_id"]
+                    )
+                    prior_context = _extract_contextual_qualifiers(prior_corpus)
+                except ValueError:
+                    prior_context = global_allowed_context
             sent_flags = _check_sentence_against_context(
                 sentence=sent,
                 sentence_index=idx,
@@ -379,6 +456,7 @@ def audit_letter_in_memory(
                 all_other_startup_names=other_startup_names,
                 allowed_numbers=prior_nums or global_allowed_numbers,
                 allowed_tech=prior_tech,
+                allowed_context=prior_context,
             )
             # Invalidate old binding unconditionally when a factual sentence changed
             invalidated = dict(prior_at_idx)
@@ -415,6 +493,7 @@ def audit_letter_in_memory(
             all_other_startup_names=other_startup_names,
             allowed_numbers=global_allowed_numbers,
             allowed_tech=global_allowed_tech,
+            allowed_context=global_allowed_context,
         )
         if not sent_flags:
             sent_flags.append(
@@ -457,10 +536,12 @@ def audit_letter_in_memory(
         readiness_blockers.append(f"{len(flagged_claims)} claim audit issue(s) must be resolved.")
     if not candidate.test_email:
         readiness_blockers.append("Candidate-owned test_email is not configured in Identity Lab.")
+    elif not candidate.test_email_verified:
+        readiness_blockers.append("Candidate test_email ownership is not verified.")
     if not letter.human_reviewed:
         readiness_blockers.append("Explicit candidate human review sign-off is required.")
 
-    if not all_claims_bound or flagged_claims or not candidate.test_email:
+    if not all_claims_bound or flagged_claims or not candidate.test_email or not candidate.test_email_verified:
         email_readiness = "draft_only"
     elif not letter.human_reviewed:
         email_readiness = "review_required"

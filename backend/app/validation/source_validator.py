@@ -162,6 +162,7 @@ class StartupSeedRecord(BaseModel):
     problem_tags: list[str] = Field(default_factory=list)
     is_explicitly_hiring: bool = False
     hiring_source_url: Optional[str] = None
+    listed_hiring_roles: list[str] = Field(default_factory=list)
     source_urls: list[str] = Field(..., min_length=1)
     evidence_status: EvidenceStatusType = "source_reviewed"
     review_status: ReviewStatusType = "source_reviewed"
@@ -198,6 +199,11 @@ class StartupSeedRecord(BaseModel):
         if self.is_explicitly_hiring and not (self.hiring_source_url or has_hiring_signal):
             raise ValueError(
                 f"Startup {self.name!r}: is_explicitly_hiring=True requires hiring_source_url or an explicit hiring signal"
+            )
+        if self.is_explicitly_hiring and not [r for r in self.listed_hiring_roles if r.strip()]:
+            raise ValueError(
+                f"Startup {self.name!r}: is_explicitly_hiring=True requires actual listed_hiring_roles, "
+                "not just a generic careers landing page"
             )
         if not self.is_explicitly_hiring and has_hiring_signal:
             raise ValueError(

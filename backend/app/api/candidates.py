@@ -1,4 +1,6 @@
+from datetime import datetime, timezone
 from pathlib import Path
+import secrets
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
@@ -21,6 +23,9 @@ from app.schemas.identity import (
     CandidateProofExternalUrlRequest,
     CandidateProofResponse,
     CandidateProofUpdate,
+    TestEmailConfirmRequest,
+    TestEmailConfirmResponse,
+    TestEmailVerificationRequestResponse,
 )
 from app.services.cv_extractor import extract_cv_from_pdf
 from app.services.cv_upload import (
@@ -28,6 +33,11 @@ from app.services.cv_upload import (
     delete_stored_cv_file,
     read_bounded_upload_bytes,
     validate_and_store_pdf,
+)
+from app.services.email_delivery import (
+    EmailTransport,
+    get_default_email_transport,
+    is_founder_email,
 )
 
 
@@ -204,10 +214,114 @@ def update_candidate_preferences(
 ) -> CandidateProfile:
     profile = _load_profile_or_404(db, candidate_id)
     updates = payload.model_dump(exclude_unset=True)
+    if "test_email" in updates:
+        new_test_email = updates["test_email"]
+        if new_test_email and is_founder_email(db, new_test_email):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cannot set candidate test_email to a curated founder address.",
+            )
+        if new_test_email != profile.test_email:
+            profile.test_email_verified = False
+            profile.test_email_verification_code = None
+            profile.test_email_verified_at = None
     for field_name, value in updates.items():
         setattr(profile, field_name, value)
     db.commit()
     return _load_profile_or_404(db, candidate_id)
+
+
+@router.post("/{candidate_id}/test-email/request-verification", response_model=TestEmailVerificationRequestResponse)
+def request_test_email_verification(
+    candidate_id: int,
+    db: Session = Depends(get_db),
+    transport: EmailTransport = Depends(get_default_email_transport),
+) -> TestEmailVerificationRequestResponse:
+    """
+    Send an ownership verification challenge to the candidate's own test_email via SMTP.
+    Blocks founder addresses and keeps test_email_verified=False until confirmed.
+    """
+    profile = _load_profile_or_404(db, candidate_id)
+    if not profile.test_email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Set a candidate test_email in preferences before requesting verification.",
+        )
+    if is_founder_email(db, profile.test_email):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Founder addresses cannot be used as candidate test_email.",
+        )
+
+    code = secrets.token_hex(4).upper()
+    profile.test_email_verified = False
+    profile.test_email_verified_at = None
+    profile.test_email_verification_code = code
+    db.commit()
+
+    result = transport.send(
+        to_email=profile.test_email,
+        subject="WHYME.NOW Test-Email Ownership Verification",
+        body=(
+            f"Your WHYME.NOW candidate test-email verification code is: {code}\n"
+            "Enter this code in Identity Lab to confirm ownership before SMTP test sending."
+        ),
+    )
+    return TestEmailVerificationRequestResponse(
+        candidate_id=profile.id,
+        test_email=profile.test_email,
+        test_email_verified=profile.test_email_verified,
+        accepted_by_smtp=result.accepted_by_smtp,
+        status="verification_accepted_by_smtp" if result.accepted_by_smtp else result.status,
+        message=(
+            f"Verification challenge accepted by SMTP for {profile.test_email}. "
+            "SMTP acceptance does not guarantee inbox delivery; confirm the code once received."
+            if result.accepted_by_smtp
+            else "SMTP transport is unavailable; ownership cannot be verified for live SMTP sending. "
+            "Local preview and Copy/Export Draft remain available."
+        ),
+    )
+
+
+@router.post("/{candidate_id}/test-email/confirm", response_model=TestEmailConfirmResponse)
+def confirm_test_email_ownership(
+    candidate_id: int,
+    payload: TestEmailConfirmRequest,
+    db: Session = Depends(get_db),
+) -> TestEmailConfirmResponse:
+    """Confirm ownership of candidate.test_email using the issued verification code."""
+    profile = _load_profile_or_404(db, candidate_id)
+    if not profile.test_email or not profile.test_email_verification_code:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No pending test-email verification challenge found for this candidate.",
+        )
+    if is_founder_email(db, profile.test_email):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Founder addresses cannot be verified as candidate test_email.",
+        )
+
+    submitted = payload.verification_code.strip().upper()
+    if not secrets.compare_digest(submitted, profile.test_email_verification_code):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid test-email verification code.",
+        )
+
+    profile.test_email_verified = True
+    profile.test_email_verified_at = datetime.now(timezone.utc)
+    profile.test_email_verification_code = None
+    db.commit()
+    db.refresh(profile)
+
+    return TestEmailConfirmResponse(
+        candidate_id=profile.id,
+        test_email=profile.test_email,
+        test_email_verified=True,
+        test_email_verified_at=profile.test_email_verified_at,
+        message=f"Verified ownership of candidate test_email {profile.test_email}.",
+    )
 
 
 @router.post("/{candidate_id}/save", response_model=CandidateProfileResponse)

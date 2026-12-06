@@ -486,12 +486,13 @@ def get_email_readiness(letter_id: int, db: Session = Depends(get_db)) -> EmailR
         flagged_claim_count=len(audit["flagged_claims"]),
         human_reviewed=audit["human_reviewed"],
         candidate_test_email=thesis.candidate.test_email,
+        candidate_test_email_verified=thesis.candidate.test_email_verified,
         founder_email_status=founder_email_status,
         readiness_blockers=audit["readiness_blockers"],
         note=(
             "Founder-directed sending is disabled in this assignment. "
-            "Test sending targets only the candidate's own configured test_email; "
-            "Copy/Export is available independently."
+            "SMTP test sending requires verified ownership of the candidate's own test_email; "
+            "local preview and Copy/Export are available independently."
         ),
     )
 

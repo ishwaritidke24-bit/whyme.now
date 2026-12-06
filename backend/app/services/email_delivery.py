@@ -15,12 +15,12 @@ class EmailTransportResult:
         self,
         *,
         transport_mode: str,
-        delivered: bool,
+        accepted_by_smtp: bool,
         status: str,
         message: str,
     ) -> None:
         self.transport_mode = transport_mode
-        self.delivered = delivered
+        self.accepted_by_smtp = accepted_by_smtp
         self.status = status
         self.message = message
 
@@ -31,23 +31,26 @@ class EmailTransport(Protocol):
 
 
 class SMTPEmailTransport:
-    """Real SMTP transport that reports delivered=True ONLY when SMTP accepts the recipient."""
+    """
+    SMTP relay transport. Reports accepted_by_smtp=True ONLY when the SMTP server accepts
+    the message for relay without refused recipients. SMTP acceptance does not confirm final inbox delivery.
+    """
 
     def send(self, *, to_email: str, subject: str, body: str) -> EmailTransportResult:
         if not settings.smtp_host:
             return EmailTransportResult(
                 transport_mode="unconfigured",
-                delivered=False,
+                accepted_by_smtp=False,
                 status="test_delivery_unavailable",
                 message=(
-                    "SMTP transport is not configured. Use Copy/Export Draft to review locally; "
-                    "no email was delivered."
+                    "SMTP transport is not configured. Use local preview or Copy/Export Draft; "
+                    "no message was submitted to SMTP."
                 ),
             )
 
         from_addr = settings.smtp_from_email or settings.smtp_username or to_email
         msg = EmailMessage()
-        msg["Subject"] = f"[WHYME.NOW Candidate Test] {subject}"
+        msg["Subject"] = subject
         msg["From"] = from_addr
         msg["To"] = to_email
         msg.set_content(body)
@@ -62,22 +65,25 @@ class SMTPEmailTransport:
                 if refused:
                     return EmailTransportResult(
                         transport_mode="smtp",
-                        delivered=False,
+                        accepted_by_smtp=False,
                         status="smtp_recipient_refused",
                         message=f"SMTP server refused recipient: {list(refused.keys())}.",
                     )
             return EmailTransportResult(
                 transport_mode="smtp",
-                delivered=True,
+                accepted_by_smtp=True,
                 status="accepted_by_smtp",
-                message=f"SMTP transport confirmed acceptance for candidate test email {to_email}.",
+                message=(
+                    f"SMTP server accepted the message for relay to {to_email}. "
+                    "SMTP acceptance does not guarantee final inbox delivery."
+                ),
             )
         except Exception as exc:
             return EmailTransportResult(
                 transport_mode="smtp",
-                delivered=False,
-                status="smtp_delivery_failed",
-                message=f"SMTP transport failed before delivery confirmation: {exc}",
+                accepted_by_smtp=False,
+                status="smtp_submission_failed",
+                message=f"SMTP submission failed before server acceptance: {exc}",
             )
 
 
@@ -92,6 +98,16 @@ class TestSendPolicyError(Exception):
         self.status_code = status_code
 
 
+def is_founder_email(db: Session, email: str) -> bool:
+    norm = email.strip().lower()
+    founder_emails = {
+        e.strip().lower()
+        for e in db.scalars(select(Founder.email).where(Founder.email.is_not(None))).all()
+        if e
+    }
+    return norm in founder_emails
+
+
 def send_candidate_test_email(
     db: Session,
     letter: OutreachLetter,
@@ -102,20 +118,15 @@ def send_candidate_test_email(
     """
     Strictly enforce candidate-only test sending:
       1. Founder-directed sending is strictly forbidden.
-      2. Destination must exactly match candidate_profile.test_email.
-      3. Email readiness must be ready_for_candidate_test_send (audit clean + human reviewed).
-      4. Never reports delivered=True unless transport actually confirms acceptance.
+      2. Candidate test_email must be configured AND ownership-verified.
+      3. Destination must exactly match candidate_profile.test_email.
+      4. Email readiness must be ready_for_candidate_test_send (audit clean + human reviewed).
+      5. Reports accepted_by_smtp (never claims confirmed inbox delivery).
     """
     candidate = thesis.candidate
     norm_dest = destination_email.strip().lower()
 
-    # Reject any destination matching a curated founder email
-    founder_emails = {
-        e.strip().lower()
-        for e in db.scalars(select(Founder.email).where(Founder.email.is_not(None))).all()
-        if e
-    }
-    if norm_dest in founder_emails:
+    if is_founder_email(db, norm_dest):
         raise TestSendPolicyError(
             "Founder-directed sending is disabled. Destination matches a founder record and is blocked.",
             status_code=403,
@@ -123,13 +134,20 @@ def send_candidate_test_email(
 
     if not candidate.test_email:
         raise TestSendPolicyError(
-            "No candidate-owned test_email is configured on this profile. Set test_email in Identity Lab first.",
+            "No candidate-owned test_email is configured on this profile. Set and verify test_email in Identity Lab first.",
             status_code=400,
         )
 
     if norm_dest != candidate.test_email.strip().lower():
         raise TestSendPolicyError(
             f"Candidate-only enforcement: destination {norm_dest!r} does not match configured candidate test_email {candidate.test_email!r}.",
+            status_code=403,
+        )
+
+    if not candidate.test_email_verified:
+        raise TestSendPolicyError(
+            "Candidate test_email ownership is not verified. Complete test-email verification before SMTP test sending; "
+            "local draft preview and Copy/Export remain available.",
             status_code=403,
         )
 
@@ -145,9 +163,13 @@ def send_candidate_test_email(
             status_code=400,
         )
 
-    result = transport.send(to_email=norm_dest, subject=letter.subject, body=letter.body)
+    result = transport.send(
+        to_email=norm_dest,
+        subject=f"[WHYME.NOW Candidate Test] {letter.subject}",
+        body=letter.body,
+    )
 
-    event_type = "test_email_accepted" if result.delivered else "test_delivery_unavailable"
+    event_type = "test_email_accepted_by_smtp" if result.accepted_by_smtp else "test_delivery_unavailable"
     event = RelationshipEvent(
         thesis_id=thesis.id,
         letter_id=letter.id,
@@ -156,7 +178,7 @@ def send_candidate_test_email(
         metadata_json={
             "destination_email": norm_dest,
             "transport_mode": result.transport_mode,
-            "delivered": result.delivered,
+            "accepted_by_smtp": result.accepted_by_smtp,
             "status": result.status,
         },
         is_synthetic_fixture=candidate.is_synthetic_fixture,
@@ -169,7 +191,7 @@ def send_candidate_test_email(
         "letter_id": letter.id,
         "destination_email": norm_dest,
         "transport_mode": result.transport_mode,
-        "delivered": result.delivered,
+        "accepted_by_smtp": result.accepted_by_smtp,
         "status": result.status,
         "message": result.message,
         "event_id": event.id,
@@ -183,8 +205,8 @@ def export_letter_draft(
     mode: str = "copy",
 ) -> dict[str, Any]:
     """
-    Separate copy/export pathway from sending. Never records delivery; logs copy/export event
-    alongside exact readiness warnings and citation ledger.
+    Separate copy/export pathway from sending. Never records SMTP submission or delivery;
+    logs copy/export event alongside exact readiness warnings and citation ledger.
     """
     audit = audit_letter_in_memory(db, letter, thesis)
     letter.claim_bindings = audit["claim_bindings"]

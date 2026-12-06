@@ -170,6 +170,8 @@ class CandidateProfileResponse(BaseModel):
     github_url: Optional[str]
     portfolio_url: Optional[str]
     test_email: Optional[str]
+    test_email_verified: bool
+    test_email_verified_at: Optional[datetime]
     cv_filename: Optional[str]
     raw_cv_text: str
     extracted_skills: list[str]
@@ -199,4 +201,25 @@ class CVUploadResponse(BaseModel):
 class CandidateDeleteResponse(BaseModel):
     deleted_candidate_ids: list[int]
     deleted_cv_files: int
+    message: str
+
+
+class TestEmailVerificationRequestResponse(BaseModel):
+    candidate_id: int
+    test_email: str
+    test_email_verified: bool
+    accepted_by_smtp: bool
+    status: str
+    message: str
+
+
+class TestEmailConfirmRequest(BaseModel):
+    verification_code: str = Field(..., min_length=4, max_length=32)
+
+
+class TestEmailConfirmResponse(BaseModel):
+    candidate_id: int
+    test_email: str
+    test_email_verified: bool
+    test_email_verified_at: Optional[datetime]
     message: str

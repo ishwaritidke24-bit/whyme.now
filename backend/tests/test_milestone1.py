@@ -139,6 +139,13 @@ def test_validator_blocks_inferring_hiring_from_funding_or_launch() -> None:
     with pytest.raises(ValidationError, match="requires hiring_source_url"):
         validate_curated_dataset_dict(bad)
 
+    bad_generic_careers = deepcopy(raw)
+    bad_generic_careers["startups"][2]["is_explicitly_hiring"] = True
+    bad_generic_careers["startups"][2]["hiring_source_url"] = "https://smallest.ai/careers"
+    bad_generic_careers["startups"][2]["listed_hiring_roles"] = []
+    with pytest.raises(ValidationError, match="listed_hiring_roles"):
+        validate_curated_dataset_dict(bad_generic_careers)
+
 
 def test_validator_enforces_email_provenance_rules() -> None:
     raw = _load_seed_raw()

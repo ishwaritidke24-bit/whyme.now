@@ -25,6 +25,9 @@ class CandidateProfile(Base):
     github_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     portfolio_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     test_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    test_email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    test_email_verification_code: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    test_email_verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     cv_filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     stored_cv_filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     raw_cv_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -96,6 +99,7 @@ class Startup(Base):
     problem_tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     is_explicitly_hiring: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     hiring_source_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    listed_hiring_roles: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     source_urls: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     # publicly_sourced | source_reviewed
     evidence_status: Mapped[str] = mapped_column(String(40), nullable=False, default="publicly_sourced")

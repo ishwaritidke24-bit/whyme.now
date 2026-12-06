@@ -43,7 +43,7 @@ SYNTHETIC_CANDIDATE_SPECS: list[dict[str, Any]] = [
                 "description": "Built an async FastAPI + vLLM continuous-batching gateway with Prometheus and OpenTelemetry span tracing.",
                 "tech_tags": ["python", "fastapi", "vllm", "pytorch", "opentelemetry", "inference"],
                 "domain_tags": ["ai-infrastructure", "distributed-systems"],
-                "impact_note": "Reduced p95 token-to-first-byte latency from 420ms to 180ms in local benchmark runs.",
+                "impact_note": "Reduced response latency from 420ms to 180ms in local test runs.",
                 "source_location": "Synthetic Fixture A · p.1",
                 "external_url": "https://github.com/synthetic-aarav-kulkarni/vllm-proxy",
                 "evidence_status": "candidate_confirmed",

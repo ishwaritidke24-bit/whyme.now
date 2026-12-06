@@ -84,6 +84,7 @@ class StartupSummarySchema(BaseModel):
     problem_tags: list[str]
     is_explicitly_hiring: bool
     hiring_source_url: Optional[str]
+    listed_hiring_roles: list[str]
     source_urls: list[str]
     evidence_status: str
     review_status: str
@@ -247,6 +248,7 @@ class EmailReadinessResponse(BaseModel):
     flagged_claim_count: int
     human_reviewed: bool
     candidate_test_email: Optional[str]
+    candidate_test_email_verified: bool
     founder_email_status: str
     readiness_blockers: list[str]
     note: str
@@ -265,7 +267,7 @@ class CandidateTestSendResponse(BaseModel):
     letter_id: int
     destination_email: str
     transport_mode: str
-    delivered: bool
+    accepted_by_smtp: bool
     status: str
     message: str
     event_id: int

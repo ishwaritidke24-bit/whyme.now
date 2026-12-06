@@ -180,21 +180,17 @@ def generate_grounded_letter_payload(
     if concrete_proof is not None:
         tech_list = list(concrete_proof.tech_tags or [])[:4]
         tech_str = ", ".join(tech_list) if tech_list else "software systems"
+        kind_prefix = "During" if concrete_proof.proof_type == "experience" else "In my project"
         if concrete_proof.impact_note:
             detail = concrete_proof.impact_note.rstrip(".")
-            if len(detail) > 1 and detail[0].isupper() and detail[1].islower():
-                detail = detail[0].lower() + detail[1:]
-            verb_prefixes = (
-                "reduced", "built", "cut", "improved", "increased", "processed",
-                "scaled", "achieved", "delivered", "shipped", "implemented", "launched",
-            )
-            if detail.startswith(verb_prefixes):
-                s2 = f"In my recent work on {concrete_proof.title} using {tech_str}, I {detail}."
-            else:
-                s2 = f"In my recent work on {concrete_proof.title} using {tech_str} ({detail})."
+            s2 = f"{kind_prefix} {concrete_proof.title} ({tech_str}), the recorded result is: {detail}."
         else:
-            desc_first = (concrete_proof.description.splitlines()[0] if concrete_proof.description else concrete_proof.title).rstrip(".")
-            s2 = f"Recently I built {concrete_proof.title} using {tech_str}: {desc_first}."
+            desc_first = (
+                concrete_proof.description.splitlines()[0]
+                if concrete_proof.description
+                else concrete_proof.title
+            ).rstrip(".")
+            s2 = f"{kind_prefix} {concrete_proof.title} ({tech_str}): {desc_first}."
         bindings.append(
             {
                 "claim_id": "C3",
@@ -244,10 +240,11 @@ def generate_grounded_letter_payload(
         )
     sentences.append(s2)
 
-    # 4. Specific, low-pressure conversation request (never infer hiring if unverified)
-    if startup.is_explicitly_hiring and startup.hiring_source_url:
+    # 4. Specific, low-pressure conversation request (never infer hiring without listed roles)
+    if startup.is_explicitly_hiring and startup.hiring_source_url and startup.listed_hiring_roles:
+        listed_role = startup.listed_hiring_roles[0]
         s3 = (
-            f"Since {startup.name} lists engineering openings on its public careers page, "
+            f"Since {startup.name} publicly lists {listed_role}, "
             "would you be open to a brief 15-minute chat?"
         )
     else:

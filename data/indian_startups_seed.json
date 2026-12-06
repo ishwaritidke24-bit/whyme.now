@@ -15,15 +15,24 @@
       "tech_stack_tags": ["python", "pytorch", "inference", "llm", "tts", "voice", "gpu", "backend", "api"],
       "problem_tags": ["indic-llm", "voice-ai", "sovereign-ai", "inference-latency", "evaluations"],
       "is_explicitly_hiring": true,
-      "hiring_source_url": "https://www.sarvam.ai/careers",
+      "hiring_source_url": "https://jobs.ashbyhq.com/sarvam",
+      "listed_hiring_roles": [
+        "Backend Engineer - API Team (Bengaluru)",
+        "Software Engineer - Model API Platform (Bengaluru)",
+        "Platform Engineer - AI Infrastructure (Bengaluru, Chennai)",
+        "Performance Engineer, Inference (Bengaluru, Chennai)",
+        "Infrastructure SRE - HPC (Bengaluru, Chennai)",
+        "Data Scientist - Evaluations, Chanakya (Bengaluru)"
+      ],
       "source_urls": [
         "https://www.sarvam.ai",
-        "https://www.sarvam.ai/blog",
-        "https://www.sarvam.ai/careers"
+        "https://www.sarvam.ai/blogs/sarvam-token-factory",
+        "https://www.sarvam.ai/careers",
+        "https://jobs.ashbyhq.com/sarvam"
       ],
       "evidence_status": "source_reviewed",
       "review_status": "source_reviewed",
-      "captured_at": "2026-12-05",
+      "captured_at": "2026-12-06",
       "is_synthetic_fixture": false,
       "founders": [
         {
@@ -65,9 +74,9 @@
           "title": "Launched Sarvam Token Factory Inference Stack",
           "summary": "Launched an OpenAI-compatible inference stack serving Sarvam 105B and open-weight models on India-hosted GPU clusters.",
           "signal_tags": ["inference", "llm", "gpu", "api", "python"],
-          "source_url": "https://www.sarvam.ai/blog",
+          "source_url": "https://www.sarvam.ai/blogs/sarvam-token-factory",
           "source_published_at": "2026-11-16",
-          "captured_at": "2026-12-05",
+          "captured_at": "2026-12-06",
           "confidence": "high",
           "review_status": "source_reviewed",
           "is_hiring_signal": false
@@ -86,12 +95,12 @@
         },
         {
           "signal_type": "hiring",
-          "title": "Active Engineering & Infrastructure Roles on Sarvam Careers",
-          "summary": "Official careers portal lists openings across Backend/API Engineers, AI Infrastructure Platform Engineers, and Samvaad SDE roles.",
-          "signal_tags": ["backend", "api", "infrastructure", "evaluations", "voice"],
-          "source_url": "https://www.sarvam.ai/careers",
+          "title": "Listed Engineering & Infrastructure Roles on Sarvam Careers / Ashby",
+          "summary": "Listed roles captured from Sarvam's Ashby board: Backend Engineer - API Team, Software Engineer - Model API Platform, Platform Engineer - AI Infrastructure, Performance Engineer (Inference), Infrastructure SRE - HPC, and Data Scientist - Evaluations (Chanakya).",
+          "signal_tags": ["backend", "api", "infrastructure", "evaluations", "inference"],
+          "source_url": "https://jobs.ashbyhq.com/sarvam",
           "source_published_at": null,
-          "captured_at": "2026-12-05",
+          "captured_at": "2026-12-06",
           "confidence": "high",
           "review_status": "source_reviewed",
           "is_hiring_signal": true
@@ -106,11 +115,12 @@
       "stage": "Series A",
       "city": "Bengaluru / Remote",
       "website_url": "https://signoz.io",
-      "careers_url": "https://www.ycombinator.com/companies/signoz",
+      "careers_url": "https://www.workatastartup.com/companies/signoz",
       "tech_stack_tags": ["go", "clickhouse", "opentelemetry", "typescript", "react", "kubernetes", "observability", "mcp"],
       "problem_tags": ["apm", "distributed-tracing", "log-storage", "ai-observability", "open-source"],
-      "is_explicitly_hiring": true,
-      "hiring_source_url": "https://www.ycombinator.com/companies/signoz",
+      "is_explicitly_hiring": false,
+      "hiring_source_url": null,
+      "listed_hiring_roles": [],
       "source_urls": [
         "https://signoz.io",
         "https://signoz.io/blog",
@@ -380,8 +390,9 @@
       "careers_url": "https://www.chatwoot.com/careers",
       "tech_stack_tags": ["ruby", "rails", "postgresql", "redis", "typescript", "vue", "open-source", "api"],
       "problem_tags": ["customer-support", "omnichannel-inbox", "self-hosted-saas", "open-source"],
-      "is_explicitly_hiring": true,
-      "hiring_source_url": "https://www.chatwoot.com/careers",
+      "is_explicitly_hiring": false,
+      "hiring_source_url": null,
+      "listed_hiring_roles": [],
       "source_urls": [
         "https://www.chatwoot.com",
         "https://www.chatwoot.com/careers",
@@ -429,18 +440,6 @@
         }
       ],
       "signals": [
-        {
-          "signal_type": "hiring",
-          "title": "Open Roles & Engineering Guidelines on Chatwoot Careers",
-          "summary": "Official Chatwoot careers page lists active hiring details and contributor-friendly application guidelines.",
-          "signal_tags": ["ruby", "rails", "typescript", "open-source"],
-          "source_url": "https://www.chatwoot.com/careers",
-          "source_published_at": null,
-          "captured_at": "2026-12-05",
-          "confidence": "high",
-          "review_status": "source_reviewed",
-          "is_hiring_signal": true
-        },
         {
           "signal_type": "oss_release",
           "title": "Chatwoot v4.18–v4.20 Monthly Releases & Security Hardening",

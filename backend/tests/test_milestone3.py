@@ -25,9 +25,12 @@ class FakeAcceptedTransport:
         self.sent_messages.append({"to_email": to_email, "subject": subject, "body": body})
         return EmailTransportResult(
             transport_mode="mock_smtp",
-            delivered=True,
-            status="accepted_by_mock_transport",
-            message=f"Mock transport confirmed acceptance for {to_email}.",
+            accepted_by_smtp=True,
+            status="accepted_by_smtp",
+            message=(
+                f"Mock SMTP accepted message for relay to {to_email}. "
+                "SMTP acceptance does not guarantee final inbox delivery."
+            ),
         )
 
 
@@ -35,7 +38,7 @@ class FakeRefusedTransport:
     def send(self, *, to_email: str, subject: str, body: str) -> EmailTransportResult:
         return EmailTransportResult(
             transport_mode="mock_smtp",
-            delivered=False,
+            accepted_by_smtp=False,
             status="smtp_recipient_refused",
             message="Mock SMTP refused recipient.",
         )
@@ -329,8 +332,31 @@ def test_missing_interests_missing_signals_undated_stale_future_and_no_double_pe
         assert res_with_email["overall_rank_score"] == rank_without_email
 
 
+def _verify_candidate_test_email(client: TestClient, app, candidate_id: int) -> None:
+    mock_transport = FakeAcceptedTransport()
+    prev = app.dependency_overrides.get(get_default_email_transport)
+    app.dependency_overrides[get_default_email_transport] = lambda: mock_transport
+    try:
+        req = client.post(f"/api/candidates/{candidate_id}/test-email/request-verification")
+        assert req.status_code == 200
+        assert req.json()["accepted_by_smtp"] is True
+        body = mock_transport.sent_messages[-1]["body"]
+        code = body.split("verification code is: ")[1].splitlines()[0].strip()
+        conf = client.post(
+            f"/api/candidates/{candidate_id}/test-email/confirm",
+            json={"verification_code": code},
+        )
+        assert conf.status_code == 200
+        assert conf.json()["test_email_verified"] is True
+    finally:
+        if prev is None:
+            app.dependency_overrides.pop(get_default_email_transport, None)
+        else:
+            app.dependency_overrides[get_default_email_transport] = prev
+
+
 def test_letter_generator_claim_auditor_rebind_and_human_review_workflow(m3_env) -> None:
-    client, _, SessionTesting, fixture_ids = m3_env
+    client, app, SessionTesting, fixture_ids = m3_env
     cand_a_id = fixture_ids[0]
 
     matches = client.post(
@@ -353,13 +379,13 @@ def test_letter_generator_claim_auditor_rebind_and_human_review_workflow(m3_env)
     regen = client.post(f"/api/theses/{thesis_id}/regenerate", json={"reference_date": FIXED_REF_DATE.isoformat()})
     assert regen.status_code == 200
 
-    # Generate grounded outreach letter
+    # Generate grounded outreach letter (before test_email ownership is verified -> draft_only)
     gen_resp = client.post(f"/api/theses/{thesis_id}/letters")
     assert gen_resp.status_code == 201
     letter = gen_resp.json()
     assert len(letter["claim_bindings"]) == 4
     assert letter["flagged_claims"] == []
-    assert letter["email_readiness_status"] == "review_required"
+    assert letter["email_readiness_status"] == "draft_only"
     assert "not assuming an open role" in letter["body"].lower()
     assert all(b["attribution_status"] == "valid" for b in letter["claim_bindings"])
 
@@ -404,7 +430,13 @@ def test_letter_generator_claim_auditor_rebind_and_human_review_workflow(m3_env)
     rebind_data = rebind.json()
     assert rebind_data["all_claims_bound"] is True
     assert rebind_data["flagged_claims"] == []
-    assert rebind_data["email_readiness_status"] == "review_required"
+    # Still blocked from SMTP test send until candidate test_email ownership is verified
+    assert rebind_data["email_readiness_status"] == "draft_only"
+
+    _verify_candidate_test_email(client, app, cand_a_id)
+    readiness_verified = client.get(f"/api/letters/{letter_id}/readiness").json()
+    assert readiness_verified["candidate_test_email_verified"] is True
+    assert readiness_verified["email_readiness_status"] == "review_required"
 
     # Explicit human review advances to ready_for_candidate_test_send
     review_ok = client.post(f"/api/letters/{letter_id}/review", json={"human_reviewed": True})
@@ -415,6 +447,34 @@ def test_letter_generator_claim_auditor_rebind_and_human_review_workflow(m3_env)
     assert readiness["email_readiness_status"] == "ready_for_candidate_test_send"
     assert readiness["all_claims_bound"] is True
     assert readiness["human_reviewed"] is True
+
+
+def test_claim_auditor_rejects_unsupported_contextual_additions_with_unchanged_numbers(m3_env) -> None:
+    client, _, _, fixture_ids = m3_env
+    cand_a_id = fixture_ids[0]
+    matches = client.post(
+        f"/api/candidates/{cand_a_id}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    ).json()
+    thesis_id = matches[0]["thesis_id"]
+    letter = client.post(f"/api/theses/{thesis_id}/letters").json()
+    letter_id = letter["id"]
+
+    # Keep 420ms and 180ms IDENTICAL, but sneak in unsupported environment/latency category qualifiers
+    sneaky_body = letter["body"].replace(
+        "Reduced response latency from 420ms to 180ms in local test runs.",
+        "Reduced p99 ttfb latency from 420ms to 180ms in production at enterprise scale.",
+    )
+    edited = client.patch(f"/api/letters/{letter_id}", json={"body": sneaky_body}).json()
+    assert edited["email_readiness_status"] == "draft_only"
+    contextual_flags = [
+        f for f in edited["flagged_claims"] if f["reason_code"] == "UNSUPPORTED_CONTEXTUAL_ADDITION"
+    ]
+    assert len(contextual_flags) == 1
+    msg = contextual_flags[0]["message"].lower()
+    assert "production" in msg
+    assert "p99" in msg
+    assert "enterprise" in msg
 
 
 def test_candidate_only_test_send_safety_mock_transport_and_export(m3_env) -> None:
@@ -435,11 +495,62 @@ def test_candidate_only_test_send_safety_mock_transport_and_export(m3_env) -> No
         founder.founder_ownership_confirmed = True
         db.commit()
 
+    # Candidate cannot set test_email to a founder address
+    r_set_founder = client.patch(
+        f"/api/candidates/{cand_a_id}/preferences",
+        json={"test_email": "founder.direct@sarvam.ai"},
+    )
+    assert r_set_founder.status_code == 403
+
     letter = client.post(f"/api/theses/{thesis_id}/letters").json()
     letter_id = letter["id"]
     client.post(f"/api/letters/{letter_id}/review", json={"human_reviewed": True})
 
-    # 1. Reject founder address
+    # 1. Unverified test_email blocks test-send while local preview & Copy/Export remain available
+    r_unverified = client.post(
+        f"/api/letters/{letter_id}/test-send",
+        json={"destination_email": "candidate-test-a@example.invalid"},
+    )
+    assert r_unverified.status_code == 403
+    assert "not verified" in r_unverified.json()["detail"].lower()
+
+    preview = client.get(f"/api/letters/{letter_id}")
+    assert preview.status_code == 200
+    export_resp = client.post(f"/api/letters/{letter_id}/export", json={"mode": "copy"})
+    assert export_resp.status_code == 200
+    assert "[C1]" in export_resp.json()["citations_text"]
+
+    # 2. Unconfigured SMTP cannot falsely confirm test-email ownership
+    req_unconf = client.post(f"/api/candidates/{cand_a_id}/test-email/request-verification")
+    assert req_unconf.status_code == 200
+    assert req_unconf.json()["accepted_by_smtp"] is False
+    assert req_unconf.json()["test_email_verified"] is False
+
+    # Wrong code rejected
+    bad_confirm = client.post(
+        f"/api/candidates/{cand_a_id}/test-email/confirm",
+        json={"verification_code": "WRONGCODE"},
+    )
+    assert bad_confirm.status_code == 400
+
+    # Complete verification via mock SMTP challenge
+    _verify_candidate_test_email(client, app, cand_a_id)
+
+    # Changing test_email resets ownership verification
+    changed = client.patch(
+        f"/api/candidates/{cand_a_id}/preferences",
+        json={"test_email": "candidate-test-a-new@example.invalid"},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["test_email_verified"] is False
+    # Restore & verify candidate-test-a@example.invalid
+    client.patch(
+        f"/api/candidates/{cand_a_id}/preferences",
+        json={"test_email": "candidate-test-a@example.invalid"},
+    )
+    _verify_candidate_test_email(client, app, cand_a_id)
+
+    # 3. Reject founder address on test-send
     r_founder = client.post(
         f"/api/letters/{letter_id}/test-send",
         json={"destination_email": "founder.direct@sarvam.ai"},
@@ -447,39 +558,34 @@ def test_candidate_only_test_send_safety_mock_transport_and_export(m3_env) -> No
     assert r_founder.status_code == 403
     assert "Founder-directed sending is disabled" in r_founder.json()["detail"]
 
-    # 2. Reject arbitrary non-candidate email
+    # 4. Reject arbitrary non-candidate email
     r_other = client.post(
         f"/api/letters/{letter_id}/test-send",
         json={"destination_email": "random.thirdparty@example.invalid"},
     )
     assert r_other.status_code == 403
 
-    # 3. Default SMTP unconfigured: must NOT claim delivery succeeded
+    # 5. Default SMTP unconfigured: must NOT claim accepted_by_smtp or delivery
     r_unconfigured = client.post(
         f"/api/letters/{letter_id}/test-send",
         json={"destination_email": "candidate-test-a@example.invalid"},
     )
     assert r_unconfigured.status_code == 200
     unconf_data = r_unconfigured.json()
-    assert unconf_data["delivered"] is False
+    assert unconf_data["accepted_by_smtp"] is False
     assert unconf_data["status"] == "test_delivery_unavailable"
 
-    # 4. Copy/export works independently without claiming email was sent
-    export_resp = client.post(f"/api/letters/{letter_id}/export", json={"mode": "copy"})
-    assert export_resp.status_code == 200
-    assert "[C1]" in export_resp.json()["citations_text"]
-
-    # 5. Mock transport refusal must report delivered=False
+    # 6. Mock transport refusal must report accepted_by_smtp=False
     app.dependency_overrides[get_default_email_transport] = lambda: FakeRefusedTransport()
     r_refused = client.post(
         f"/api/letters/{letter_id}/test-send",
         json={"destination_email": "candidate-test-a@example.invalid"},
     )
     assert r_refused.status_code == 200
-    assert r_refused.json()["delivered"] is False
+    assert r_refused.json()["accepted_by_smtp"] is False
     assert r_refused.json()["status"] == "smtp_recipient_refused"
 
-    # 6. Mock transport acceptance reports delivered=True ONLY when confirmed
+    # 7. Mock transport acceptance reports accepted_by_smtp=True (never "delivered")
     mock_ok = FakeAcceptedTransport()
     app.dependency_overrides[get_default_email_transport] = lambda: mock_ok
     r_ok = client.post(
@@ -487,12 +593,13 @@ def test_candidate_only_test_send_safety_mock_transport_and_export(m3_env) -> No
         json={"destination_email": "candidate-test-a@example.invalid"},
     )
     assert r_ok.status_code == 200
-    assert r_ok.json()["delivered"] is True
-    assert r_ok.json()["status"] == "accepted_by_mock_transport"
+    assert r_ok.json()["accepted_by_smtp"] is True
+    assert r_ok.json()["status"] == "accepted_by_smtp"
+    assert "does not guarantee final inbox delivery" in r_ok.json()["message"]
     assert len(mock_ok.sent_messages) == 1
     assert mock_ok.sent_messages[0]["to_email"] == "candidate-test-a@example.invalid"
 
-    # 7. Relationship log recorded events + allows logging reply/coffee chat
+    # 8. Relationship log recorded events + allows logging reply/coffee chat
     ev_resp = client.post(
         f"/api/theses/{thesis_id}/events",
         json={"event_type": "coffee_chat_scheduled", "notes": "15-min intro scheduled", "is_synthetic_fixture": True},
@@ -501,7 +608,28 @@ def test_candidate_only_test_send_safety_mock_transport_and_export(m3_env) -> No
     log_resp = client.get(f"/api/candidates/{cand_a_id}/log")
     assert log_resp.status_code == 200
     event_types = [e["event_type"] for e in log_resp.json()]
-    assert "test_email_accepted" in event_types
+    assert "test_email_accepted_by_smtp" in event_types
     assert "test_delivery_unavailable" in event_types
     assert "draft_copied" in event_types
     assert "coffee_chat_scheduled" in event_types
+
+
+def test_sarvam_source_precision_and_listed_hiring_roles(m3_env) -> None:
+    client, _, _, _ = m3_env
+    startups = client.get("/api/startups").json()
+    sarvam = next(s for s in startups if s["slug"] == "sarvam-ai")
+    assert sarvam["careers_url"] == "https://www.sarvam.ai/careers"
+    assert sarvam["hiring_source_url"] == "https://jobs.ashbyhq.com/sarvam"
+    assert sarvam["is_explicitly_hiring"] is True
+    assert len(sarvam["listed_hiring_roles"]) >= 4
+
+    token_sig = next(
+        s for s in sarvam["signals"] if "Token Factory" in s["title"]
+    )
+    assert token_sig["source_url"] == "https://www.sarvam.ai/blogs/sarvam-token-factory"
+    assert token_sig["source_published_at"] == "2026-11-16"
+
+    hiring_sig = next(s for s in sarvam["signals"] if s["is_hiring_signal"])
+    assert hiring_sig["source_url"] == "https://jobs.ashbyhq.com/sarvam"
+    assert hiring_sig["captured_at"] == "2026-12-06"
+    assert hiring_sig["source_published_at"] is None
