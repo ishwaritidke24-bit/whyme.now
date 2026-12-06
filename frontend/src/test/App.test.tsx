@@ -544,7 +544,7 @@ describe('WHYME.NOW Editorial Frontend', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('WHYME.NOW')).toBeInTheDocument();
+    expect(screen.getByText(/WHYME/i)).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: /Stop searching for openings/i }),
     ).toBeInTheDocument();
@@ -552,9 +552,9 @@ describe('WHYME.NOW Editorial Frontend', () => {
     expect(screen.getByRole('link', { name: 'Discover' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Outreach' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Upload your resume/i })).toBeInTheDocument();
-    expect(screen.getByText(/01 — YOUR STORY/i)).toBeInTheDocument();
-    expect(screen.getByText(/02 — FIND YOUR PEOPLE/i)).toBeInTheDocument();
-    expect(screen.getByText(/03 — MAKE YOUR MOVE/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Your story/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Find your people/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Make your move/i })).toBeInTheDocument();
 
     await user.click(screen.getAllByRole('button', { name: /Explore a demo/i })[0]);
     await waitFor(() => {
@@ -687,7 +687,7 @@ describe('WHYME.NOW Editorial Frontend', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Build your professional profile' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Build your professional identity/i })).toBeInTheDocument();
     });
 
     // Projects tab shows shipped project proof

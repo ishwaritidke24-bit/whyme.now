@@ -49,17 +49,14 @@ export function LetterRoomPage() {
   const [error, setError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
-  // Writing surface state
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [channel, setChannel] = useState('email');
   const [saving, setSaving] = useState(false);
 
-  // Claim rebinding
   const [bindSentenceIdx, setBindSentenceIdx] = useState(0);
   const [bindEvidenceKey, setBindEvidenceKey] = useState('');
 
-  // Export & Candidate-only Test Send
   const [exportResult, setExportResult] = useState<LetterExportResponse | null>(null);
   const [testDestination, setTestDestination] = useState('');
   const [sendingTest, setSendingTest] = useState(false);
@@ -273,7 +270,7 @@ export function LetterRoomPage() {
         <Link to="/letters" className="inline-flex items-center gap-1.5 text-sm text-graphite hover:text-ink">
           <ArrowLeft className="h-4 w-4" /> Back to Letter Room
         </Link>
-        <div className="border border-vermilion bg-vermilion/10 p-6 text-base text-vermilion">
+        <div className="rounded-2xl border border-vermilion/40 bg-vermilion/10 p-6 text-base text-vermilion">
           {error ?? 'Draft not found.'}
         </div>
       </div>
@@ -288,7 +285,7 @@ export function LetterRoomPage() {
 
   return (
     <div className="space-y-6">
-      {/* Editorial Writing Header */}
+      {/* Writing Studio Header */}
       <header className="flex flex-col gap-4 border-b border-rule pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <Link
@@ -297,57 +294,60 @@ export function LetterRoomPage() {
           >
             <ArrowLeft className="h-4 w-4" /> Back to {thesis.founder.full_name}&apos;s research
           </Link>
-          <h1 className="mt-2 font-serif text-3xl font-medium tracking-tight text-ink sm:text-[40px] sm:leading-tight">
-            Introduction to {thesis.founder.full_name}
+          <h1 className="mt-2 font-serif text-3xl font-normal tracking-tight text-ink sm:text-[42px] sm:leading-tight">
+            Introduction to <span className="italic">{thesis.founder.full_name}</span>
           </h1>
           <p className="mt-1 text-base text-graphite">
-            {thesis.founder.role} at <strong className="font-medium text-ink">{thesis.startup.name}</strong>
+            {thesis.founder.role} at{' '}
+            <strong className="font-semibold text-ink">{thesis.startup.name}</strong>
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <ResearchStatusBadge status={thesis.research_status} />
           <EmailReadinessBadge status={readiness.email_readiness_status} />
         </div>
       </header>
 
       {error && (
-        <div role="alert" className="border border-vermilion bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
+        <div
+          role="alert"
+          className="rounded-2xl border border-vermilion/40 bg-vermilion/10 px-4 py-3 text-sm text-vermilion"
+        >
           {error}
         </div>
       )}
       {statusNotice && (
-        <div className="flex items-center gap-2.5 border border-evidence/40 bg-evidence/10 px-4 py-3 text-sm text-evidence">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-evidence/30 bg-evidence/10 px-4 py-3 text-sm text-evidence">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{statusNotice}</span>
         </div>
       )}
 
-      {/* Split Workspace: Dominant Manuscript Editor Left · Calm Sources & Audit Right */}
-      <div className="grid gap-8 lg:grid-cols-12">
-        {/* LEFT (7 cols): Premium Writing Canvas */}
-        <section className="space-y-5 lg:col-span-7">
-          <div className="space-y-5 border border-ink/20 bg-paper p-6 sm:p-8 shadow-sm">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium uppercase tracking-wider text-graphite">
+      {/* Split Workspace: Elevated White Manuscript Paper Left · Evidence Rail Right */}
+      <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+        <section className="min-w-0 space-y-5 lg:col-span-7">
+          <div className="space-y-5 rounded-3xl border border-ink/10 bg-white p-6 shadow-elevated sm:p-9">
+            <div className="grid gap-4 border-b border-rule pb-4 sm:grid-cols-4">
+              <div className="min-w-0 sm:col-span-3">
+                <label className="block font-mono text-[11px] uppercase tracking-wider text-graphite">
                   Subject
                 </label>
                 <input
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
-                  className="mt-1.5 w-full border-b border-rule bg-transparent pb-2 font-serif text-lg font-medium text-ink focus:border-vermilion focus:outline-none"
+                  className="mt-1 w-full bg-transparent font-serif text-lg text-ink focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-graphite">
+                <label className="block font-mono text-[11px] uppercase tracking-wider text-graphite">
                   Channel
                 </label>
                 <select
                   value={channel}
                   onChange={(e) => setChannel(e.target.value)}
-                  className="mt-1.5 w-full border border-rule bg-cardstock/40 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-rule bg-paper px-2.5 py-2 text-xs sm:text-sm"
                 >
                   <option value="linkedin_dm">LinkedIn DM</option>
                   <option value="x_dm">X / Twitter DM</option>
@@ -360,7 +360,7 @@ export function LetterRoomPage() {
 
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-medium uppercase tracking-wider text-graphite">
+                <label className="font-mono text-[11px] uppercase tracking-wider text-graphite">
                   Your message
                 </label>
                 <span className="text-xs text-graphite">
@@ -371,17 +371,17 @@ export function LetterRoomPage() {
                 rows={11}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
-                className="mt-2 w-full border border-rule bg-[#FCFBF7] p-5 font-sans text-[17px] leading-[1.7] text-ink focus:border-vermilion focus:outline-none"
+                className="mt-2.5 w-full rounded-2xl border border-rule bg-paper/45 p-5 font-sans text-[17px] leading-[1.72] text-ink focus:border-vermilion focus:bg-white focus:outline-none"
               />
             </div>
 
-            {/* Action Toolbar */}
+            {/* Rounded Pill Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => void handleSaveAndAudit()}
-                className="bg-ink px-5 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-vermilion disabled:opacity-50"
+                className="rounded-full bg-ink px-6 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-vermilion disabled:opacity-50"
               >
                 {saving
                   ? 'Checking claims…'
@@ -390,11 +390,11 @@ export function LetterRoomPage() {
                     : 'Re-Run Claim Check'}
               </button>
 
-              <div className="flex flex-wrap gap-2.5">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => void handleExport('copy')}
-                  className="inline-flex items-center gap-1.5 border border-rule bg-paper px-4 py-2.5 text-sm font-medium text-ink hover:border-ink hover:bg-cardstock"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-paper px-4 py-2.5 text-sm font-semibold text-ink hover:border-ink"
                 >
                   <ClipboardCopy className="h-4 w-4" />
                   Copy Draft
@@ -402,7 +402,7 @@ export function LetterRoomPage() {
                 <button
                   type="button"
                   onClick={() => void handleExport('export_text')}
-                  className="inline-flex items-center gap-1.5 border border-ink bg-paper px-4 py-2.5 text-sm font-medium text-ink hover:bg-cardstock"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-ink bg-white px-4 py-2.5 text-sm font-semibold text-ink hover:bg-cardstock"
                 >
                   <Download className="h-4 w-4" />
                   Export w/ Citations
@@ -411,9 +411,8 @@ export function LetterRoomPage() {
             </div>
           </div>
 
-          {/* Export Output Card */}
           {exportResult && (
-            <div className="border border-evidence/40 bg-paper p-6">
+            <div className="animate-rise rounded-3xl border border-evidence/35 bg-white p-6 shadow-soft">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
                 <span className="text-sm font-semibold text-evidence">
                   Exported Draft ({exportResult.mode})
@@ -427,20 +426,20 @@ export function LetterRoomPage() {
                   Note: {exportResult.readiness_warnings.join(' · ')}
                 </p>
               )}
-              <pre className="mt-3 max-h-72 overflow-auto border border-rule bg-cardstock/35 p-4 font-sans text-sm leading-relaxed whitespace-pre-wrap text-ink">
+              <pre className="mt-3 max-h-72 overflow-auto rounded-2xl border border-rule bg-paper p-4 font-sans text-sm leading-relaxed whitespace-pre-wrap text-ink">
                 {`Subject: ${exportResult.subject}\n\n${exportResult.body}\n\n---\nCitations:\n${exportResult.citations_text}`}
               </pre>
             </div>
           )}
 
           {/* Progressive Disclosure: Candidate-Only SMTP Test Send */}
-          <details className="border border-rule bg-cardstock/40 p-5">
-            <summary className="flex cursor-pointer items-center justify-between text-sm font-medium text-ink">
+          <details className="rounded-2xl border border-rule bg-cardstock/50 p-5">
+            <summary className="flex cursor-pointer items-center justify-between text-sm font-semibold text-ink">
               <span className="inline-flex items-center gap-2">
                 <Send className="h-4 w-4 text-graphite" />
                 Send yourself an email preview (optional)
               </span>
-              <span className="font-mono text-xs text-graphite">
+              <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-xs text-graphite">
                 {readiness.candidate_test_email_verified ? 'Verified' : 'Unverified'}
               </span>
             </summary>
@@ -449,14 +448,14 @@ export function LetterRoomPage() {
               <p className="text-sm text-graphite">
                 Direct founder emailing is turned off by design. To preview formatting in your own
                 inbox, verify your personal test email in{' '}
-                <Link to="/identity" className="text-vermilion underline">
+                <Link to="/identity" className="font-semibold text-vermilion underline">
                   My Profile
                 </Link>
                 . Copy &amp; Export above work independently anytime.
               </p>
 
               {syntheticDemoOnly ? (
-                <div className="border border-ochre/35 bg-ochre/10 p-3 text-xs text-ink">
+                <div className="rounded-xl border border-ochre/30 bg-ochre/10 p-3 text-xs text-ink">
                   Outbound SMTP test sending is disabled in public synthetic demo mode. Use Copy
                   Draft or Export w/ Citations above.
                 </div>
@@ -468,12 +467,12 @@ export function LetterRoomPage() {
                     value={testDestination}
                     onChange={(e) => setTestDestination(e.target.value)}
                     placeholder="your-verified-test-email@domain.com"
-                    className="min-w-[240px] flex-1 border border-rule bg-paper px-3 py-2 text-sm"
+                    className="min-w-[240px] flex-1 rounded-xl border border-rule bg-white px-3.5 py-2 text-sm"
                   />
                   <button
                     type="submit"
                     disabled={sendingTest || !testDestination.trim()}
-                    className="inline-flex items-center gap-1.5 bg-evidence px-4 py-2 text-sm font-medium text-paper hover:bg-ink disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-evidence px-5 py-2 text-sm font-semibold text-paper hover:bg-ink disabled:opacity-50"
                   >
                     <Send className="h-4 w-4" />
                     {sendingTest ? 'Sending…' : 'Send Test to My Email'}
@@ -482,7 +481,7 @@ export function LetterRoomPage() {
               )}
 
               {testSendResult && (
-                <div className="border border-rule bg-paper p-3 text-xs text-ink">
+                <div className="rounded-xl border border-rule bg-white p-3 text-xs text-ink">
                   <strong>{testSendResult.status}:</strong> {testSendResult.message}
                 </div>
               )}
@@ -490,17 +489,16 @@ export function LetterRoomPage() {
           </details>
         </section>
 
-        {/* RIGHT (5 cols): Reference Panel — Fact Check, Evidence Citations & Review Sign-Off */}
-        <aside className="space-y-5 lg:col-span-5">
-          {/* Fact Check & Claim Auditor */}
-          <section className="border border-rule bg-cardstock/45 p-5 sm:p-6">
+        {/* RIGHT (5 cols): Sticky Fact-Check & Connected Citation Rail */}
+        <aside className="min-w-0 space-y-5 lg:sticky lg:top-24 lg:col-span-5">
+          <section className="rounded-3xl border border-rule bg-cardstock/55 p-6 shadow-soft">
             <div className="flex items-center justify-between border-b border-rule pb-3">
-              <h2 className="font-serif text-2xl font-medium text-ink">Fact Check &amp; Sources</h2>
+              <h2 className="font-serif text-2xl text-ink">Fact Check &amp; Sources</h2>
               <span
-                className={`font-mono text-xs font-semibold ${
+                className={`rounded-full px-3 py-0.5 font-mono text-xs font-semibold ${
                   (auditReport?.flagged_claims.length ?? 0) > 0
-                    ? 'text-vermilion'
-                    : 'text-evidence'
+                    ? 'bg-vermilion/10 text-vermilion'
+                    : 'bg-evidence/10 text-evidence'
                 }`}
               >
                 {(auditReport?.flagged_claims.length ?? 0) === 0
@@ -510,24 +508,23 @@ export function LetterRoomPage() {
             </div>
 
             {readiness.readiness_blockers.length > 0 && (
-              <div className="mt-4 space-y-1.5 border border-rule bg-paper p-3.5 text-xs text-ink">
+              <div className="mt-4 space-y-1.5 rounded-2xl border border-rule bg-white p-4 text-xs text-ink">
                 <div className="font-semibold text-graphite">Checklist before sending:</div>
                 {readiness.readiness_blockers.map((blocker) => (
                   <div key={blocker} className="flex items-start gap-2">
-                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" />
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" />
                     <span>{blocker}</span>
                   </div>
                 ))}
               </div>
             )}
 
-            {/* Flagged Claims */}
             {auditReport && auditReport.flagged_claims.length > 0 && (
               <div className="mt-4 space-y-2.5">
                 {auditReport.flagged_claims.map((fc, i) => (
                   <div
                     key={`${fc.sentence_index}-${fc.reason_code}-${i}`}
-                    className="border border-vermilion/45 bg-vermilion/5 p-3.5 text-sm"
+                    className="rounded-2xl border border-vermilion/35 bg-white p-4 text-sm shadow-sm"
                   >
                     <div className="flex items-center gap-2 font-mono text-xs font-semibold text-vermilion">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -547,25 +544,31 @@ export function LetterRoomPage() {
             </p>
           </section>
 
-          {/* Expandable Annotations / Evidence Margin Ledger */}
-          <section className="border border-rule bg-paper p-5 sm:p-6">
+          {/* Evidence Thread Rail */}
+          <section className="rounded-3xl border border-rule bg-white p-6 shadow-soft">
             <div className="flex items-center justify-between border-b border-rule pb-3">
-              <h3 className="font-serif text-xl font-medium text-ink">
+              <h3 className="font-serif text-2xl text-ink">
                 Cited Sources ({letter.claim_bindings.length})
               </h3>
-              <span className="text-xs text-graphite">Sentence-by-sentence</span>
+              <span className="text-xs text-graphite">Evidence thread</span>
             </div>
 
-            <div className="mt-4 space-y-3">
+            <div className="relative mt-4 space-y-3 pl-5 before:absolute before:bottom-3 before:left-1.5 before:top-3 before:w-px before:bg-rule">
               {letter.claim_bindings.map((b) => (
                 <div
                   key={`${b.claim_id}-${b.sentence_index}`}
-                  className={`border p-3.5 text-sm ${
+                  className={`relative rounded-2xl border p-3.5 text-sm ${
                     b.attribution_status === 'valid'
-                      ? 'border-rule bg-cardstock/30'
-                      : 'border-vermilion/50 bg-vermilion/5'
+                      ? 'border-rule bg-paper/55'
+                      : 'border-vermilion/45 bg-vermilion/5'
                   }`}
                 >
+                  <span
+                    aria-hidden="true"
+                    className={`absolute -left-[18px] top-4 h-2.5 w-2.5 rounded-full ${
+                      b.attribution_status === 'valid' ? 'bg-evidence' : 'bg-vermilion'
+                    }`}
+                  />
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-semibold text-vermilion">
                       [E{b.sentence_index + 1}]
@@ -581,14 +584,14 @@ export function LetterRoomPage() {
                   <p className="mt-1.5 text-sm italic leading-relaxed text-ink">
                     &ldquo;{b.text_span}&rdquo;
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-graphite">
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-graphite">
                     <EvidenceClassificationPill status={b.evidence_classification} />
                     {typeof b.bound_snapshot?.source_url === 'string' && (
                       <a
                         href={b.bound_snapshot.source_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-vermilion hover:underline"
+                        className="inline-flex items-center gap-1 font-semibold text-vermilion hover:underline"
                       >
                         Verify source <ExternalLink className="h-3 w-3" />
                       </a>
@@ -598,9 +601,8 @@ export function LetterRoomPage() {
               ))}
             </div>
 
-            {/* Progressive Disclosure: Rebind Sentence to Another Source */}
             <details className="mt-4 border-t border-rule pt-4">
-              <summary className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-graphite hover:text-ink">
+              <summary className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-graphite hover:text-ink">
                 <Link2 className="h-3.5 w-3.5" />
                 Attach a sentence to a different source
               </summary>
@@ -608,7 +610,7 @@ export function LetterRoomPage() {
                 <select
                   value={bindSentenceIdx}
                   onChange={(e) => setBindSentenceIdx(Number(e.target.value))}
-                  className="w-full border border-rule bg-cardstock/40 px-3 py-2 text-xs"
+                  className="w-full rounded-xl border border-rule bg-paper px-3 py-2 text-xs"
                 >
                   {sentences.map((s, idx) => (
                     <option key={idx} value={idx}>
@@ -619,7 +621,7 @@ export function LetterRoomPage() {
                 <select
                   value={bindEvidenceKey}
                   onChange={(e) => setBindEvidenceKey(e.target.value)}
-                  className="w-full border border-rule bg-cardstock/40 px-3 py-2 text-xs"
+                  className="w-full rounded-xl border border-rule bg-paper px-3 py-2 text-xs"
                 >
                   {evidenceOptions.map((opt) => (
                     <option key={opt.key} value={opt.key}>
@@ -629,7 +631,7 @@ export function LetterRoomPage() {
                 </select>
                 <button
                   type="submit"
-                  className="w-full border border-ink bg-paper py-2 text-xs font-medium text-ink hover:bg-ink hover:text-paper"
+                  className="w-full rounded-full border border-ink bg-white py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-paper"
                 >
                   Link Source &amp; Re-Check
                 </button>
@@ -637,8 +639,7 @@ export function LetterRoomPage() {
             </details>
           </section>
 
-          {/* Mandatory Human Sign-Off */}
-          <section className="border border-ink/25 bg-cardstock/60 p-5">
+          <section className="warm-card-glow rounded-3xl border border-ink/15 p-5 shadow-soft">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-vermilion">
               <ShieldCheck className="h-4 w-4" />
               Final Personal Check

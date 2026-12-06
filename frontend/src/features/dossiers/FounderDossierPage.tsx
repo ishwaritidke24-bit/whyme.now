@@ -117,10 +117,13 @@ export function FounderDossierPage() {
   if (error || !founder) {
     return (
       <div className="space-y-4">
-        <Link to="/founders" className="inline-flex items-center gap-1.5 text-sm font-medium text-graphite hover:text-ink">
+        <Link
+          to="/founders"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-graphite hover:text-ink"
+        >
           <ArrowLeft className="h-4 w-4" /> Back to Founder Matches
         </Link>
-        <div className="border border-vermilion bg-vermilion/10 p-6 text-base text-vermilion">
+        <div className="rounded-2xl border border-vermilion/40 bg-vermilion/10 p-6 text-base text-vermilion">
           {error ?? 'Founder research profile not found.'}
         </div>
       </div>
@@ -131,7 +134,9 @@ export function FounderDossierPage() {
     (thesis?.why_me_proof_ids ?? []).map((pid) => {
       const proofObj = activeCandidate?.proofs.find((p) => p.id === pid);
       const breakdownItem = (
-        breakdown?.score_breakdown?.why_me as { matched_proofs?: Array<Record<string, unknown>> } | undefined
+        breakdown?.score_breakdown?.why_me as
+          | { matched_proofs?: Array<Record<string, unknown>> }
+          | undefined
       )?.matched_proofs?.find((x) => Number(x.proof_id) === pid);
       return {
         pid,
@@ -144,9 +149,12 @@ export function FounderDossierPage() {
     breakdown?.score_breakdown?.why_now as { primary_signal?: Record<string, unknown> } | undefined
   )?.primary_signal;
 
+  const firstGivenName = founder.full_name
+    .replace(/^(Dr\.|Mr\.|Ms\.|Mrs\.|Prof\.)\s+/i, '')
+    .split(' ')[0];
+
   return (
-    <div className="space-y-8">
-      {/* Breadcrumb */}
+    <div className="space-y-6">
       <div>
         <Link
           to="/founders"
@@ -156,32 +164,32 @@ export function FounderDossierPage() {
         </Link>
       </div>
 
-      {/* Main Layout */}
-      <div className="grid gap-8 lg:grid-cols-12">
-        {/* Left Column: Investigative Profile */}
-        <div className="space-y-8 lg:col-span-7">
-          {/* Founder Identity */}
-          <section className="border border-rule bg-paper p-6 sm:p-8">
+      <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+        {/* Left Column: Investigative Research Profile */}
+        <div className="min-w-0 space-y-7 lg:col-span-7">
+          {/* Founder Masthead Card */}
+          <section className="rounded-3xl border border-rule bg-white p-6 shadow-soft sm:p-8">
             <div className="flex items-start gap-4">
               <FounderInitialsMonogram name={founder.full_name} size="lg" />
               <div className="flex-1">
                 <div className="flex flex-wrap items-center gap-3">
-                  <h1 className="font-serif text-3xl font-medium tracking-tight text-ink sm:text-[40px] sm:leading-tight">
+                  <h1 className="font-serif text-3xl font-normal tracking-tight text-ink sm:text-[42px] sm:leading-tight">
                     {founder.full_name}
                   </h1>
                   <EvidenceClassificationPill status={founder.evidence_status} />
                 </div>
                 <p className="mt-1.5 text-lg text-graphite">
-                  {founder.role} · <strong className="font-medium text-ink">{founder.startup.name}</strong>
+                  {founder.role} ·{' '}
+                  <strong className="font-semibold text-ink">{founder.startup.name}</strong>
                 </p>
                 <p className="mt-4 text-base leading-relaxed text-ink/90">{founder.bio_summary}</p>
 
                 {founder.background_tags.length > 0 && (
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="mt-4 flex flex-wrap gap-1.5">
                     {founder.background_tags.map((tag) => (
                       <span
                         key={tag}
-                        className="border border-rule bg-cardstock/70 px-2.5 py-0.5 font-mono text-xs text-graphite"
+                        className="rounded-full border border-rule bg-paper px-3 py-0.5 font-mono text-xs text-graphite"
                       >
                         {tag}
                       </span>
@@ -194,7 +202,7 @@ export function FounderDossierPage() {
                     href={founder.source_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-vermilion hover:underline"
+                    className="inline-flex items-center gap-1 font-semibold text-vermilion hover:underline"
                   >
                     Founder bio source <ExternalLink className="h-3.5 w-3.5" />
                   </a>
@@ -233,9 +241,8 @@ export function FounderDossierPage() {
               </div>
             </div>
 
-            {/* Honest Contact Route */}
-            <div className="mt-6 border border-rule bg-cardstock/50 p-4 text-sm">
-              <div className="flex items-center gap-2 font-medium text-ink">
+            <div className="mt-6 rounded-2xl border border-rule bg-paper/75 p-4 text-sm">
+              <div className="flex items-center gap-2 font-semibold text-ink">
                 <Mail className="h-4 w-4 text-vermilion" />
                 How to reach them
               </div>
@@ -265,40 +272,38 @@ export function FounderDossierPage() {
               ) : (
                 <p className="mt-1.5 text-sm text-graphite">
                   No direct founder email is publicly listed. We never guess personal emails — use
-                  the verified LinkedIn, X, GitHub, or company careers links above.
+                  verified LinkedIn, X, GitHub, or company careers links above.
                 </p>
               )}
             </div>
           </section>
 
-          {/* What the Company Builds */}
-          <section className="border border-rule bg-paper p-6 sm:p-8">
+          {/* Company Intelligence */}
+          <section className="rounded-3xl border border-rule bg-white p-6 shadow-soft sm:p-8">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="font-serif text-2xl font-medium text-ink sm:text-[26px]">
-                  What {founder.startup.name} builds
-                </h2>
+                <h2 className="font-serif text-3xl text-ink">What {founder.startup.name} builds</h2>
                 <p className="mt-1 text-sm text-graphite">
                   {founder.startup.sector} · {founder.startup.stage} · {founder.startup.city}
                 </p>
               </div>
-              <div className="flex gap-4 text-sm font-medium">
+              <div className="flex gap-3 text-xs font-semibold">
                 <a
                   href={founder.startup.website_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-vermilion hover:underline"
+                  className="inline-flex items-center gap-1 rounded-full border border-rule px-3.5 py-1.5 text-vermilion hover:border-vermilion"
                 >
-                  Company site <ExternalLink className="h-3.5 w-3.5" />
+                  Company site <ExternalLink className="h-3 w-3" />
                 </a>
                 {founder.startup.careers_url && (
                   <a
                     href={founder.startup.careers_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-ink hover:text-vermilion"
+                    className="inline-flex items-center gap-1 rounded-full border border-rule px-3.5 py-1.5 text-ink hover:border-ink"
                   >
-                    Careers <ExternalLink className="h-3.5 w-3.5" />
+                    Careers <ExternalLink className="h-3 w-3" />
                   </a>
                 )}
               </div>
@@ -313,11 +318,11 @@ export function FounderDossierPage() {
                 <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
                   Core technologies
                 </div>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   {founder.startup.tech_stack_tags.map((tag) => (
                     <span
                       key={tag}
-                      className="border border-rule bg-cardstock/70 px-2.5 py-0.5 font-mono text-xs text-ink"
+                      className="rounded-full border border-rule bg-paper px-3 py-0.5 font-mono text-xs text-ink"
                     >
                       {tag}
                     </span>
@@ -328,11 +333,11 @@ export function FounderDossierPage() {
                 <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
                   Key focus areas
                 </div>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   {founder.startup.problem_tags.map((tag) => (
                     <span
                       key={tag}
-                      className="border border-rule bg-paper px-2.5 py-0.5 font-mono text-xs text-graphite"
+                      className="rounded-full border border-rule bg-white px-3 py-0.5 font-mono text-xs text-graphite"
                     >
                       {tag}
                     </span>
@@ -342,54 +347,69 @@ export function FounderDossierPage() {
             </div>
 
             {founder.startup.is_explicitly_hiring && (
-              <div className="mt-6 border border-evidence/35 bg-evidence/5 p-4">
+              <div className="mt-6 rounded-2xl border border-evidence/30 bg-evidence/5 p-4">
                 <div className="text-xs font-semibold uppercase tracking-wider text-evidence">
-                  Verified Open Role{founder.startup.hiring_captured_at ? ` · Checked ${founder.startup.hiring_captured_at}` : ''}
+                  Verified Open Role
+                  {founder.startup.hiring_captured_at
+                    ? ` · Checked ${founder.startup.hiring_captured_at}`
+                    : ''}
                 </div>
                 <div className="mt-2 space-y-2">
-                  {founder.startup.hiring_role_records.length > 0 ? (
-                    founder.startup.hiring_role_records.map((role, idx) => (
-                      <div key={idx} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                        <span className="font-medium text-ink">
-                          {role.title}
-                          {role.location ? ` (${role.location})` : ''}
-                        </span>
-                        <a
-                          href={role.source_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-medium text-evidence hover:underline"
+                  {founder.startup.hiring_role_records.length > 0
+                    ? founder.startup.hiring_role_records.map((role, idx) => (
+                        <div
+                          key={idx}
+                          className="flex flex-wrap items-center justify-between gap-2 text-sm"
                         >
-                          View listing <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                      </div>
-                    ))
-                  ) : (
-                    founder.startup.listed_hiring_roles.map((r) => (
-                      <div key={r} className="text-sm font-medium text-ink">
-                        {r}
-                      </div>
-                    ))
-                  )}
+                          <span className="font-semibold text-ink">
+                            {role.title}
+                            {role.location ? ` (${role.location})` : ''}
+                          </span>
+                          <a
+                            href={role.source_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-evidence hover:underline"
+                          >
+                            View listing <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </div>
+                      ))
+                    : founder.startup.listed_hiring_roles.map((r) => (
+                        <div key={r} className="text-sm font-semibold text-ink">
+                          {r}
+                        </div>
+                      ))}
                 </div>
               </div>
             )}
           </section>
 
-          {/* Recent Public Developments */}
-          <section className="border border-rule bg-paper p-6 sm:p-8">
-            <h2 className="font-serif text-2xl font-medium text-ink sm:text-[26px]">
+          {/* Connected Vertical Timeline of Recent Public Developments */}
+          <section className="rounded-3xl border border-rule bg-white p-6 shadow-soft sm:p-8">
+            <h2 className="font-serif text-3xl text-ink">
               Recent public developments ({founder.signals.length})
             </h2>
             <p className="mt-1 text-sm text-graphite">
               Only updates with a verified publication date count toward your timing score.
             </p>
 
-            <div className="mt-5 space-y-4">
+            <div className="relative mt-6 space-y-5 pl-7 before:absolute before:bottom-3 before:left-2.5 before:top-2 before:w-px before:bg-rule">
               {founder.signals.map((sig) => (
-                <article key={sig.id} className="border border-rule bg-cardstock/35 p-5">
+                <article
+                  key={sig.id}
+                  className="relative rounded-2xl border border-rule bg-paper/55 p-5"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`absolute -left-[22px] top-6 h-3 w-3 rounded-full border-2 ${
+                      sig.source_published_at
+                        ? 'border-vermilion bg-paper'
+                        : 'border-graphite bg-cardstock'
+                    }`}
+                  />
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="border border-rule bg-paper px-2.5 py-0.5 font-mono uppercase tracking-wider text-ink">
+                    <span className="rounded-full border border-rule bg-white px-3 py-0.5 font-mono uppercase tracking-wider text-ink">
                       {sig.signal_type.replace('_', ' ')}
                     </span>
                     <div className="flex flex-wrap items-center gap-3 font-mono text-graphite">
@@ -401,7 +421,7 @@ export function FounderDossierPage() {
                       <span>· Checked {sig.captured_at}</span>
                     </div>
                   </div>
-                  <h3 className="mt-2.5 font-serif text-xl font-medium text-ink">{sig.title}</h3>
+                  <h3 className="mt-2.5 font-serif text-2xl text-ink">{sig.title}</h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-ink/90">{sig.summary}</p>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule/70 pt-2.5 text-xs text-graphite">
                     <span>
@@ -411,7 +431,7 @@ export function FounderDossierPage() {
                       href={sig.source_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-vermilion hover:underline"
+                      className="inline-flex items-center gap-1 font-semibold text-vermilion hover:underline"
                     >
                       Primary source <ExternalLink className="h-3.5 w-3.5" />
                     </a>
@@ -422,39 +442,34 @@ export function FounderDossierPage() {
           </section>
         </div>
 
-        {/* Right Column: Three-Why Contact Thesis in Human Language */}
-        <aside className="space-y-6 lg:col-span-5">
+        {/* Sticky Right Column: Three-Why Contact Thesis Brief */}
+        <aside className="min-w-0 lg:sticky lg:top-24 lg:col-span-5">
           {thesis ? (
-            <div className="border border-ink/25 bg-cardstock/55 p-6 sm:p-7">
+            <div className="warm-card-glow rounded-3xl border border-ink/15 p-6 shadow-elevated sm:p-7">
               <div className="flex items-start justify-between gap-4 border-b border-rule pb-4">
                 <div>
                   <div className="font-mono text-xs uppercase tracking-wider text-vermilion">
-                    Your Case to Reach Out
+                    Contact Thesis
                   </div>
-                  <h2 className="mt-1 font-serif text-2xl font-medium text-ink">
-                    Why{' '}
-                    {founder.full_name
-                      .replace(/^(Dr\.|Mr\.|Ms\.|Mrs\.|Prof\.)\s+/i, '')
-                      .split(' ')[0]}{' '}
-                    · {founder.startup.name}
+                  <h2 className="mt-1 font-serif text-3xl text-ink">
+                    Why {firstGivenName} · {founder.startup.name}
                   </h2>
-                  <div className="mt-2">
+                  <div className="mt-2.5">
                     <ResearchStatusBadge status={thesis.research_status} />
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs text-graphite">Match</div>
-                  <div className="font-mono text-3xl font-semibold tabular-nums text-vermilion">
+                  <div className="text-xs font-medium text-graphite">Match</div>
+                  <div className="font-mono text-4xl font-semibold tabular-nums text-vermilion">
                     {thesis.overall_rank_score.toFixed(1)}
                   </div>
                 </div>
               </div>
 
-              {/* Three-Why Sections */}
-              <div className="mt-5 space-y-5">
-                <section className="border border-rule bg-paper p-4">
+              <div className="mt-5 space-y-4">
+                <section className="rounded-2xl border border-rule bg-white p-4">
                   <div className="flex items-baseline justify-between">
-                    <h3 className="font-serif text-lg font-medium text-ink">1. Why them</h3>
+                    <h3 className="font-serif text-xl text-ink">1. Why them</h3>
                     <span className="font-mono text-xs font-semibold text-ink">
                       {thesis.why_them_score.toFixed(1)} / 100
                     </span>
@@ -464,12 +479,10 @@ export function FounderDossierPage() {
                   </p>
                 </section>
 
-                <section className="border border-rule bg-paper p-4">
+                <section className="rounded-2xl border border-rule bg-white p-4">
                   <div className="flex items-baseline justify-between">
-                    <h3 className="font-serif text-lg font-medium text-ink">
-                      2. Your supporting projects
-                    </h3>
-                    <span className="font-mono text-xs font-semibold text-ink">
+                    <h3 className="font-serif text-xl text-ink">2. Your supporting projects</h3>
+                    <span className="font-mono text-xs font-semibold text-evidence">
                       {thesis.why_me_score.toFixed(1)} / 100
                     </span>
                   </div>
@@ -479,9 +492,9 @@ export function FounderDossierPage() {
                   {matchedProofs.length > 0 && (
                     <div className="mt-3 space-y-2 border-t border-rule pt-3">
                       {matchedProofs.map(({ pid, proofObj, score }) => (
-                        <div key={pid} className="bg-cardstock/50 p-3 text-sm">
+                        <div key={pid} className="rounded-xl bg-paper p-3 text-sm">
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="font-medium text-ink">
+                            <span className="font-semibold text-ink">
                               {proofObj?.title ?? `Entry #${pid}`}
                             </span>
                             {score !== null && (
@@ -506,12 +519,10 @@ export function FounderDossierPage() {
                   )}
                 </section>
 
-                <section className="border border-rule bg-paper p-4">
+                <section className="rounded-2xl border border-rule bg-white p-4">
                   <div className="flex items-baseline justify-between">
-                    <h3 className="font-serif text-lg font-medium text-ink">
-                      3. Timing &amp; freshness
-                    </h3>
-                    <span className="font-mono text-xs font-semibold text-ink">
+                    <h3 className="font-serif text-xl text-ink">3. Timing &amp; freshness</h3>
+                    <span className="font-mono text-xs font-semibold text-vermilion">
                       {thesis.why_now_score.toFixed(1)} / 100
                     </span>
                   </div>
@@ -528,7 +539,7 @@ export function FounderDossierPage() {
                         href={String(primarySignalDetails.source_url)}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-vermilion hover:underline"
+                        className="inline-flex items-center gap-1 font-semibold text-vermilion hover:underline"
                       >
                         Signal source <ExternalLink className="h-3.5 w-3.5" />
                       </a>
@@ -537,9 +548,8 @@ export function FounderDossierPage() {
                 </section>
               </div>
 
-              {/* Honest Gaps */}
               {thesis.evidence_warnings.length > 0 && (
-                <div className="mt-5 border border-ochre/35 bg-ochre/5 p-4">
+                <div className="mt-5 rounded-2xl border border-ochre/25 bg-ochre/5 p-4">
                   <div className="text-xs font-semibold uppercase tracking-wider text-ochre">
                     Things to keep in mind
                   </div>
@@ -551,13 +561,12 @@ export function FounderDossierPage() {
                 </div>
               )}
 
-              {/* Primary CTA */}
               <div className="mt-6 flex flex-wrap gap-3">
                 <button
                   type="button"
                   disabled={creatingLetter}
                   onClick={() => void handleOpenLetterRoom()}
-                  className="inline-flex flex-1 items-center justify-center gap-2 bg-vermilion px-5 py-3 text-sm font-medium text-paper transition-colors hover:bg-ink disabled:opacity-50"
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-vermilion px-5 py-3 text-sm font-semibold text-paper shadow-sm transition-all hover:-translate-y-0.5 hover:bg-ink disabled:opacity-50"
                 >
                   {creatingLetter ? 'Opening editor…' : 'Prepare introduction'}
                   <ArrowRight className="h-4 w-4" />
@@ -567,23 +576,20 @@ export function FounderDossierPage() {
                   disabled={regenerating}
                   onClick={() => void handleRegenerateThesis()}
                   title="Refresh research score"
-                  className="inline-flex items-center gap-1.5 border border-ink bg-paper px-4 py-3 text-sm font-medium text-ink hover:bg-cardstock disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-ink bg-white px-4 py-3 text-sm font-semibold text-ink hover:bg-cardstock disabled:opacity-50"
                 >
                   <RefreshCw className={`h-4 w-4 ${regenerating ? 'animate-spin' : ''}`} />
                   Refresh
                 </button>
               </div>
 
-              {/* Progressive Disclosure for Deterministic Score Breakdown */}
               <div className="mt-5 border-t border-rule pt-4">
                 <button
                   type="button"
                   onClick={() => setShowBreakdown((v) => !v)}
                   className="flex w-full items-center justify-between text-xs font-medium text-graphite hover:text-ink"
                 >
-                  <span>
-                    Technical score calculation (reference date: {thesis.reference_date})
-                  </span>
+                  <span>Technical score calculation (ref: {thesis.reference_date})</span>
                   {showBreakdown ? (
                     <ChevronUp className="h-4 w-4" />
                   ) : (
@@ -591,15 +597,15 @@ export function FounderDossierPage() {
                   )}
                 </button>
                 {showBreakdown && breakdown && (
-                  <pre className="mt-3 max-h-64 overflow-auto border border-rule bg-paper p-3 font-mono text-xs text-ink">
+                  <pre className="mt-3 max-h-64 overflow-auto rounded-xl border border-rule bg-white p-3 font-mono text-xs text-ink">
                     {JSON.stringify(breakdown.score_breakdown, null, 2)}
                   </pre>
                 )}
               </div>
             </div>
           ) : (
-            <div className="border border-rule bg-cardstock/50 p-6 text-center">
-              <h2 className="font-serif text-xl font-medium text-ink">
+            <div className="rounded-3xl border border-rule bg-white p-7 text-center shadow-soft">
+              <h2 className="font-serif text-2xl text-ink">
                 See why {founder.full_name} matches you
               </h2>
               <p className="mt-2 text-sm text-graphite">
@@ -608,7 +614,7 @@ export function FounderDossierPage() {
               </p>
               <Link
                 to="/identity"
-                className="mt-4 inline-block bg-vermilion px-5 py-2.5 text-sm font-medium text-paper hover:bg-ink"
+                className="mt-5 inline-block rounded-full bg-vermilion px-6 py-2.5 text-sm font-semibold text-paper hover:bg-ink"
               >
                 Go to My Profile
               </Link>

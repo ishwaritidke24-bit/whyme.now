@@ -4,16 +4,18 @@
 
 @layer base {
   html {
-    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+    font-family: 'Manrope', system-ui, sans-serif;
     font-size: 16px;
     line-height: 1.6;
-    background-color: #F7F4ED;
-    color: #181816;
+    background-color: #FAF7F2;
+    color: #161412;
     -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
   }
 
   h1, h2, h3, .font-editorial {
-    font-family: 'Newsreader', Georgia, serif;
+    font-family: 'Instrument Serif', Georgia, serif;
+    letter-spacing: -0.015em;
   }
 
   .tabular-nums {
@@ -21,14 +23,41 @@
   }
 }
 
-/* Editorial field-notebook subtle rule texture */
-.notebook-rule-bg {
-  background-image: linear-gradient(to right, rgba(214, 208, 196, 0.22) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(214, 208, 196, 0.22) 1px, transparent 1px);
-  background-size: 36px 36px;
+/* Signature WHYME.NOW architectural dot matrix & subtle radial glow */
+.constellation-grid {
+  background-image: radial-gradient(rgba(22, 20, 18, 0.11) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.obsidian-glow {
+  background:
+    radial-gradient(ellipse 65% 55% at 78% 18%, rgba(200, 75, 49, 0.22), transparent 65%),
+    radial-gradient(ellipse 50% 50% at 15% 85%, rgba(30, 107, 82, 0.16), transparent 65%),
+    #141210;
+}
+
+.warm-card-glow {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(200, 75, 49, 0.06), transparent 70%),
+    #FFFFFF;
+}
+
+@keyframes subtleRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-rise {
+  animation: subtleRise 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 :focus-visible {
-  outline: 2px solid #B83A2D;
+  outline: 2px solid #C84B31;
   outline-offset: 2px;
 }

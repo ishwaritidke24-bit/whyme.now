@@ -75,15 +75,15 @@ export function FounderMatchesPage() {
 
   if (!activeCandidate) {
     return (
-      <div className="mx-auto max-w-xl border border-rule bg-cardstock/50 p-10 text-center">
-        <h1 className="font-serif text-3xl font-medium text-ink">No Profile Selected</h1>
+      <div className="mx-auto max-w-xl rounded-3xl border border-rule bg-white p-10 text-center shadow-soft">
+        <h1 className="font-serif text-3xl text-ink">No Profile Selected</h1>
         <p className="mt-3 text-base text-graphite">
           Upload your resume or pick a sample profile in My Profile to discover ranked Indian
           startup founders.
         </p>
         <Link
           to="/identity"
-          className="mt-6 inline-block bg-vermilion px-6 py-3 text-sm font-medium text-paper hover:bg-ink"
+          className="mt-6 inline-block rounded-full bg-vermilion px-7 py-3 text-sm font-semibold text-paper hover:bg-ink"
         >
           Go to My Profile
         </Link>
@@ -93,48 +93,48 @@ export function FounderMatchesPage() {
 
   return (
     <div className="space-y-8">
-      {/* Page Header */}
+      {/* Header */}
       <header className="flex flex-col gap-3 border-b border-rule pb-6 md:flex-row md:items-end md:justify-between">
         <div className="max-w-2xl">
           <div className="font-mono text-xs uppercase tracking-[0.18em] text-vermilion">
             Discover · Founder Matches
           </div>
-          <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight text-ink sm:text-[42px]">
-            People worth reaching out to
+          <h1 className="mt-2 font-serif text-4xl font-normal tracking-tight text-ink sm:text-5xl">
+            People <span className="italic">worth reaching out to</span>
           </h1>
           <p className="mt-2.5 text-base leading-relaxed text-graphite sm:text-lg">
-            Each founder below is ranked by why their startup fits your focus, what concrete work
-            you bring, and what recent public news makes timing relevant.
+            Ranked individual founders with what makes them relevant, what you bring, and why timing
+            matters right now.
           </p>
         </div>
-        <div className="font-mono text-xs text-graphite">
+        <div className="rounded-full border border-rule bg-white px-4 py-1.5 font-mono text-xs text-graphite">
           {filteredAndSorted.length} of {matches.length} founders
         </div>
       </header>
 
       {actionError && (
-        <div className="border border-vermilion bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
+        <div className="rounded-2xl border border-vermilion/40 bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
           {actionError}
         </div>
       )}
 
-      {/* Calm Filter & Sort Bar */}
-      <section className="space-y-3 border border-rule bg-cardstock/45 p-4">
+      {/* Filter Bar */}
+      <section className="space-y-3 rounded-2xl border border-rule bg-cardstock/50 p-4">
         <div className="grid gap-3 md:grid-cols-4">
           <div className="relative md:col-span-2">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-graphite" />
+            <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-graphite" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search founder name, background, or startup…"
-              className="w-full border border-rule bg-paper py-2 pl-9 pr-3 text-sm"
+              className="w-full rounded-xl border border-rule bg-white py-2 pl-9 pr-3 text-sm"
             />
           </div>
           <select
             value={sector}
             onChange={(e) => setSector(e.target.value)}
-            className="border border-rule bg-paper px-3 py-2 text-sm"
+            className="rounded-xl border border-rule bg-white px-3 py-2 text-sm"
           >
             <option value="">All Sectors</option>
             {sectors.map((s) => (
@@ -146,7 +146,7 @@ export function FounderMatchesPage() {
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortKey)}
-            className="border border-rule bg-paper px-3 py-2 text-sm"
+            className="rounded-xl border border-rule bg-white px-3 py-2 text-sm"
           >
             <option value="overall">Sort: Best Overall Match</option>
             <option value="why_me">Sort: Strongest Proof Fit</option>
@@ -159,7 +159,7 @@ export function FounderMatchesPage() {
           <select
             value={stage}
             onChange={(e) => setStage(e.target.value)}
-            className="border border-rule bg-paper px-3 py-1.5 text-xs"
+            className="rounded-xl border border-rule bg-white px-3 py-1.5 text-xs"
           >
             <option value="">All Stages</option>
             {stages.map((s) => (
@@ -191,28 +191,33 @@ export function FounderMatchesPage() {
         </div>
       </section>
 
-      {/* Scannable Founder Cards */}
+      {/* Editorial Founder Cards */}
       <div className="space-y-5">
         {filteredAndSorted.map((m, idx) => (
-          <article key={m.thesis_id} className="border border-rule bg-paper p-6 sm:p-7">
+          <article
+            key={m.thesis_id}
+            className="rounded-3xl border border-rule bg-white p-6 shadow-soft transition-all hover:border-ink/25 sm:p-7"
+          >
             <div className="flex flex-col justify-between gap-6 lg:flex-row">
-              {/* Left: Founder Identity, Relevance & Three-Why */}
-              <div className="flex-1 space-y-4">
+              <div className="flex-1 space-y-5">
                 <div className="flex items-start gap-4">
                   <FounderInitialsMonogram name={m.founder.full_name} size="md" />
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline gap-2.5">
-                      <span className="font-mono text-xs text-graphite">#{idx + 1}</span>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-cardstock font-mono text-xs font-semibold text-ink">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
                       <Link
                         to={`/founders/${m.founder.id}`}
-                        className="font-serif text-2xl font-medium text-ink hover:text-vermilion"
+                        className="font-serif text-3xl text-ink hover:text-vermilion"
                       >
                         {m.founder.full_name}
                       </Link>
                       <ResearchStatusBadge status={m.research_status} />
                     </div>
                     <p className="mt-1 text-base text-graphite">
-                      {m.founder.role} at <strong className="font-medium text-ink">{m.startup.name}</strong> ·{' '}
+                      {m.founder.role} at{' '}
+                      <strong className="font-semibold text-ink">{m.startup.name}</strong> ·{' '}
                       {m.startup.stage} · {m.startup.city}
                     </p>
                     <p className="mt-2.5 text-sm leading-relaxed text-ink/85">
@@ -221,22 +226,22 @@ export function FounderMatchesPage() {
                   </div>
                 </div>
 
-                {/* Human Three-Why Summary */}
-                <div className="grid gap-3 border-t border-rule pt-4 text-sm sm:grid-cols-3">
+                {/* Clean Three-Why Triad Columns */}
+                <div className="grid gap-4 rounded-2xl border border-rule/80 bg-paper/65 p-4 text-sm sm:grid-cols-3">
                   <div>
-                    <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
+                    <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-graphite">
                       Why them
                     </div>
                     <p className="mt-1 leading-relaxed text-ink">{m.why_them_summary}</p>
                   </div>
                   <div>
-                    <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
+                    <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-evidence">
                       Why you
                     </div>
                     <p className="mt-1 leading-relaxed text-ink">{m.why_me_summary}</p>
                   </div>
                   <div>
-                    <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
+                    <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-vermilion">
                       Recent signal
                     </div>
                     <p className="mt-1 leading-relaxed text-ink">{m.why_now_summary}</p>
@@ -245,7 +250,7 @@ export function FounderMatchesPage() {
                         href={m.primary_signal.source_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-vermilion hover:underline"
+                        className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-vermilion hover:underline"
                       >
                         View source
                         <ExternalLink className="h-3 w-3" />
@@ -255,7 +260,7 @@ export function FounderMatchesPage() {
                 </div>
 
                 {m.evidence_warnings.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2">
                     {m.evidence_warnings.slice(0, 3).map((w) => (
                       <WarningChip key={w} code={w} />
                     ))}
@@ -263,12 +268,12 @@ export function FounderMatchesPage() {
                 )}
               </div>
 
-              {/* Right: Restrained Score & Clear Actions */}
-              <div className="flex flex-col justify-between gap-4 border-t border-rule pt-4 lg:w-64 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+              {/* Right Column: Clean Match Score & Rounded Actions */}
+              <div className="flex flex-col justify-between gap-4 border-t border-rule pt-4 lg:w-60 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
                 <div className="flex items-baseline justify-between lg:block lg:text-right">
                   <div>
-                    <div className="text-xs text-graphite">Overall Match</div>
-                    <div className="font-mono text-3xl font-semibold tabular-nums text-ink">
+                    <div className="text-xs font-medium text-graphite">Overall Match</div>
+                    <div className="font-mono text-4xl font-semibold tabular-nums text-ink">
                       {m.overall_rank_score.toFixed(1)}
                     </div>
                   </div>
@@ -284,7 +289,7 @@ export function FounderMatchesPage() {
                     type="button"
                     disabled={draftingThesisId === m.thesis_id}
                     onClick={() => void handleOpenLetterRoom(m.thesis_id)}
-                    className="inline-flex flex-1 items-center justify-center gap-2 bg-vermilion px-4 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-ink disabled:opacity-50"
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-vermilion px-5 py-2.5 text-sm font-semibold text-paper shadow-sm transition-all hover:-translate-y-0.5 hover:bg-ink disabled:opacity-50"
                   >
                     {draftingThesisId === m.thesis_id ? 'Preparing…' : 'Prepare introduction'}
                     <ArrowRight className="h-4 w-4" />
@@ -292,7 +297,7 @@ export function FounderMatchesPage() {
 
                   <Link
                     to={`/founders/${m.founder.id}`}
-                    className="inline-flex flex-1 items-center justify-center border border-ink bg-paper px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-cardstock"
+                    className="inline-flex flex-1 items-center justify-center rounded-full border border-ink bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-cardstock"
                   >
                     View research
                   </Link>
@@ -303,7 +308,7 @@ export function FounderMatchesPage() {
         ))}
 
         {filteredAndSorted.length === 0 && (
-          <div className="border border-rule bg-cardstock/40 p-10 text-center text-base text-graphite">
+          <div className="rounded-3xl border border-rule bg-cardstock/40 p-10 text-center text-base text-graphite">
             No founders match those filters right now. Try clearing one of the filters above.
           </div>
         )}

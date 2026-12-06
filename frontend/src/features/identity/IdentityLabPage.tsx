@@ -66,7 +66,7 @@ export function IdentityLabPage() {
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Manual profile creation form
+  // Manual profile creation
   const [manualName, setManualName] = useState('');
   const [manualHeadline, setManualHeadline] = useState('');
   const [manualLocation, setManualLocation] = useState('Bengaluru');
@@ -75,7 +75,7 @@ export function IdentityLabPage() {
   const [manualProjectDesc, setManualProjectDesc] = useState('');
   const [creatingManual, setCreatingManual] = useState(false);
 
-  // Guided profile & preferences state
+  // Editable preferences
   const [fullName, setFullName] = useState('');
   const [headline, setHeadline] = useState('');
   const [location, setLocation] = useState('');
@@ -90,7 +90,7 @@ export function IdentityLabPage() {
   const [statedGoals, setStatedGoals] = useState('');
   const [skillsText, setSkillsText] = useState('');
 
-  // OTP test-email verification UI state
+  // OTP verification
   const [otpCode, setOtpCode] = useState('');
   const [otpNotice, setOtpNotice] = useState<string | null>(null);
 
@@ -155,7 +155,7 @@ export function IdentityLabPage() {
     try {
       const res = await api.uploadCv(file);
       setUploadNotice(
-        `Parsed ${res.page_count} page(s) and found ${res.extracted_proof_count} experience/project entries. Review each section below before saving.`,
+        `Parsed ${res.page_count} page(s) and extracted ${res.extracted_proof_count} experience/project entries. Review each section below before saving.`,
       );
       setStarterMode('none');
       if (searchParams.has('start')) {
@@ -208,7 +208,7 @@ export function IdentityLabPage() {
         });
       }
       await api.saveCandidateProfile(createdId);
-      setUploadNotice('Created your profile. Add your target startups and interests below, or jump straight to Discover.');
+      setUploadNotice('Created your profile. Add your interests or click Save & Find Matching Founders.');
       setStarterMode('none');
       setManualName('');
       setManualHeadline('');
@@ -353,7 +353,7 @@ export function IdentityLabPage() {
       await api.attachExternalUrl(activeCandidate.id, proofId, raw);
       setUrlDrafts((prev) => ({ ...prev, [proofId]: '' }));
       await refreshActiveCandidate();
-      setUploadNotice('Link attached. Expand Verification Details to confirm you inspected it.');
+      setUploadNotice('Link attached. Expand Verification Details to confirm inspection.');
     } catch (err) {
       setLocalError(err instanceof ApiError ? err.detail : 'Failed to attach link.');
     }
@@ -363,7 +363,7 @@ export function IdentityLabPage() {
     if (!activeCandidate) return;
     const note = (corroborateNotes[proofId] ?? '').trim();
     if (note.length < 3) {
-      setLocalError('Add a short inspection note (at least 3 characters) after checking your link.');
+      setLocalError('Add a short inspection note (at least 3 characters) after opening the link.');
       return;
     }
     setLocalError(null);
@@ -443,57 +443,62 @@ export function IdentityLabPage() {
     const detailsOpen = Boolean(expandedProofDetails[proof.id]);
 
     return (
-      <article key={proof.id} className="border border-rule bg-paper p-5 sm:p-6">
+      <article
+        key={proof.id}
+        className="rounded-2xl border border-rule bg-white p-6 shadow-soft transition-all"
+      >
         {isEditing ? (
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-medium text-graphite">Title</label>
+                <label className="block text-xs font-semibold text-graphite">Title</label>
                 <input
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
-                  className="mt-1.5 w-full border border-rule bg-cardstock/40 px-3 py-2 text-base"
+                  className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2 text-base"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-graphite">
+                <label className="block text-xs font-semibold text-graphite">
                   Company / Context (optional)
                 </label>
                 <input
                   value={editOrg}
                   onChange={(e) => setEditOrg(e.target.value)}
-                  className="mt-1.5 w-full border border-rule bg-cardstock/40 px-3 py-2 text-base"
+                  className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2 text-base"
                 />
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-graphite">What you built or did</label>
+              <label className="block text-xs font-semibold text-graphite">
+                What you built or did
+              </label>
               <textarea
                 rows={3}
                 value={editDesc}
                 onChange={(e) => setEditDesc(e.target.value)}
-                className="mt-1.5 w-full border border-rule bg-cardstock/40 px-3 py-2 text-base"
+                className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2 text-base"
               />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-medium text-graphite">
-                  Measurable result (keep accurate)
+                <label className="block text-xs font-semibold text-graphite">
+                  Measurable outcome (keep accurate)
                 </label>
                 <input
                   value={editImpact}
                   onChange={(e) => setEditImpact(e.target.value)}
-                  className="mt-1.5 w-full border border-rule bg-cardstock/40 px-3 py-2 text-sm"
+                  className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-graphite">
+                <label className="block text-xs font-semibold text-graphite">
                   Technologies used (comma-separated)
                 </label>
                 <input
                   value={editTags}
                   onChange={(e) => setEditTags(e.target.value)}
-                  className="mt-1.5 w-full border border-rule bg-cardstock/40 px-3 py-2 text-sm"
+                  className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2 text-sm"
                 />
               </div>
             </div>
@@ -501,14 +506,14 @@ export function IdentityLabPage() {
               <button
                 type="button"
                 onClick={() => void handleSaveProofEdit(proof.id)}
-                className="bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-vermilion"
+                className="rounded-full bg-ink px-5 py-2 text-sm font-semibold text-paper hover:bg-vermilion"
               >
                 Save changes
               </button>
               <button
                 type="button"
                 onClick={() => setEditingProofId(null)}
-                className="border border-rule px-4 py-2 text-sm text-graphite hover:text-ink"
+                className="rounded-full border border-rule px-5 py-2 text-sm text-graphite hover:text-ink"
               >
                 Cancel
               </button>
@@ -518,7 +523,7 @@ export function IdentityLabPage() {
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="font-serif text-xl font-medium text-ink">
+                <h3 className="font-serif text-2xl text-ink">
                   {proof.title}
                   {proof.organization && (
                     <span className="font-sans text-base font-normal text-graphite">
@@ -527,7 +532,7 @@ export function IdentityLabPage() {
                     </span>
                   )}
                 </h3>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <div className="mt-2 flex flex-wrap items-center gap-2.5">
                   <EvidenceClassificationPill status={proof.evidence_status} />
                   {proof.source_location && (
                     <span className="font-mono text-xs text-graphite">{proof.source_location}</span>
@@ -535,13 +540,13 @@ export function IdentityLabPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => void handleConfirmProof(proof.id, isConfirmed)}
-                  className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                     isConfirmed
-                      ? 'border-evidence/40 bg-evidence/10 text-evidence hover:bg-evidence/15'
+                      ? 'border-evidence/35 bg-evidence/10 text-evidence hover:bg-evidence/15'
                       : 'border-ink bg-paper text-ink hover:bg-ink hover:text-paper'
                   }`}
                 >
@@ -551,7 +556,7 @@ export function IdentityLabPage() {
                 <button
                   type="button"
                   onClick={() => startEditProof(proof)}
-                  className="text-xs font-medium text-graphite hover:text-ink"
+                  className="rounded-full px-3 py-1.5 text-xs font-medium text-graphite hover:bg-cardstock hover:text-ink"
                 >
                   Edit
                 </button>
@@ -560,7 +565,7 @@ export function IdentityLabPage() {
                     type="button"
                     onClick={() => void handleDeleteProof(proof.id)}
                     aria-label={`Remove ${proof.title}`}
-                    className="text-graphite hover:text-vermilion"
+                    className="rounded-full p-1.5 text-graphite hover:bg-vermilion/10 hover:text-vermilion"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -568,20 +573,21 @@ export function IdentityLabPage() {
               </div>
             </div>
 
-            <p className="mt-3 text-base leading-relaxed text-ink/90">{proof.description}</p>
+            <p className="mt-3.5 text-base leading-relaxed text-ink/90">{proof.description}</p>
 
             {proof.impact_note && (
-              <div className="mt-3 border-l-2 border-evidence bg-evidence/5 px-3.5 py-2 text-sm text-ink">
-                <span className="font-medium text-evidence">Outcome:</span> {proof.impact_note}
+              <div className="mt-3.5 rounded-xl border border-evidence/20 bg-evidence/5 px-4 py-2.5 text-sm text-ink">
+                <span className="font-semibold text-evidence">Measured outcome:</span>{' '}
+                {proof.impact_note}
               </div>
             )}
 
             {proof.tech_tags.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-4 flex flex-wrap gap-1.5">
                 {proof.tech_tags.map((tag) => (
                   <span
                     key={tag}
-                    className="border border-rule bg-cardstock/70 px-2.5 py-0.5 font-mono text-xs text-ink"
+                    className="rounded-full border border-rule bg-paper px-3 py-0.5 font-mono text-xs text-ink"
                   >
                     {tag}
                   </span>
@@ -589,14 +595,13 @@ export function IdentityLabPage() {
               </div>
             )}
 
-            {/* Progressive disclosure: External verification link & technical evidence status */}
             <div className="mt-4 border-t border-rule/70 pt-3">
               <button
                 type="button"
                 onClick={() =>
                   setExpandedProofDetails((prev) => ({ ...prev, [proof.id]: !detailsOpen }))
                 }
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-graphite hover:text-ink"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-graphite hover:text-ink"
               >
                 {detailsOpen ? (
                   <ChevronUp className="h-3.5 w-3.5" />
@@ -609,9 +614,9 @@ export function IdentityLabPage() {
               </button>
 
               {detailsOpen && (
-                <div className="mt-3 space-y-3 bg-cardstock/45 p-4 text-sm">
+                <div className="mt-3 space-y-3 rounded-xl bg-paper p-4 text-sm">
                   {proof.external_url ? (
-                    <div className="space-y-2">
+                    <div className="space-y-2.5">
                       <a
                         href={proof.external_url}
                         target="_blank"
@@ -624,8 +629,8 @@ export function IdentityLabPage() {
                       {proof.evidence_status !== 'externally_corroborated' ? (
                         <div className="space-y-2">
                           <p className="text-xs text-graphite">
-                            Attaching a link keeps this self-reported until you inspect it and record
-                            a verification note.
+                            Attaching a link keeps this self-reported until you open it and record an
+                            inspection note.
                           </p>
                           <div className="flex flex-wrap gap-2">
                             <input
@@ -638,12 +643,12 @@ export function IdentityLabPage() {
                                 }))
                               }
                               placeholder="Note after opening repo or live demo…"
-                              className="min-w-[220px] flex-1 border border-rule bg-paper px-3 py-1.5 text-sm"
+                              className="min-w-[220px] flex-1 rounded-xl border border-rule bg-white px-3 py-1.5 text-sm"
                             />
                             <button
                               type="button"
                               onClick={() => void handleCorroborate(proof.id)}
-                              className="border border-evidence bg-evidence px-3.5 py-1.5 text-xs font-medium text-paper hover:bg-ink hover:border-ink"
+                              className="rounded-full bg-evidence px-4 py-1.5 text-xs font-semibold text-paper hover:bg-ink"
                             >
                               Mark Link Verified
                             </button>
@@ -665,12 +670,12 @@ export function IdentityLabPage() {
                           setUrlDrafts((prev) => ({ ...prev, [proof.id]: e.target.value }))
                         }
                         placeholder="https://github.com/your-handle/project"
-                        className="min-w-[220px] flex-1 border border-rule bg-paper px-3 py-1.5 text-sm"
+                        className="min-w-[220px] flex-1 rounded-xl border border-rule bg-white px-3 py-1.5 text-sm"
                       />
                       <button
                         type="button"
                         onClick={() => void handleAttachUrl(proof.id)}
-                        className="border border-ink bg-paper px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-ink hover:text-paper"
+                        className="rounded-full border border-ink bg-white px-4 py-1.5 text-xs font-semibold text-ink hover:bg-ink hover:text-paper"
                       >
                         Attach Link
                       </button>
@@ -693,23 +698,21 @@ export function IdentityLabPage() {
           <div className="font-mono text-xs uppercase tracking-[0.18em] text-vermilion">
             My Profile
           </div>
-          <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight text-ink sm:text-[42px]">
-            Build your professional profile
+          <h1 className="mt-2 font-serif text-4xl font-normal tracking-tight text-ink sm:text-5xl">
+            Build your <span className="italic">professional identity</span>
           </h1>
           <p className="mt-2.5 text-base leading-relaxed text-graphite sm:text-lg">
-            Tell us what you&apos;ve built. We&apos;ll help you find startups where your experience
-            could matter.
+            Tell us what you&apos;ve built. We&apos;ll help you find Indian startups where your
+            real experience could matter.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {activeCandidate && !syntheticDemoOnly && (
             <button
               type="button"
-              onClick={() =>
-                setStarterMode((m) => (m === 'none' ? 'upload' : 'none'))
-              }
-              className="border border-rule bg-paper px-4 py-2 text-sm font-medium text-ink hover:border-ink hover:bg-cardstock"
+              onClick={() => setStarterMode((m) => (m === 'none' ? 'upload' : 'none'))}
+              className="rounded-full border border-rule bg-white px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-ink"
             >
               {starterMode === 'none' ? 'Upload new resume' : 'Back to profile review'}
             </button>
@@ -717,61 +720,61 @@ export function IdentityLabPage() {
           <button
             type="button"
             onClick={() => setDemoModalOpen(true)}
-            className="inline-flex items-center gap-1.5 border border-rule bg-cardstock/70 px-4 py-2 text-sm font-medium text-ink hover:border-ink"
+            className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-cardstock px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-ink"
           >
-            <Sparkles className="h-4 w-4 text-vermilion" />
+            <Sparkles className="h-3.5 w-3.5 text-vermilion" />
             Explore a demo
           </button>
         </div>
       </header>
 
       {localError && (
-        <div className="border border-vermilion bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
+        <div className="rounded-2xl border border-vermilion/40 bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
           {localError}
         </div>
       )}
       {uploadNotice && (
-        <div className="flex items-center gap-2.5 border border-evidence/45 bg-evidence/10 px-4 py-3 text-sm text-evidence">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-evidence/30 bg-evidence/10 px-4 py-3 text-sm text-evidence">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{uploadNotice}</span>
         </div>
       )}
 
-      {/* Primary Two-Path Onboarding (Upload CV or Create Manually) */}
+      {/* Two-Path Onboarding Studio */}
       {showOnboardingPanel && (
         <section className="space-y-6">
           <div className="grid gap-6 md:grid-cols-2">
             {/* Option 1: Upload PDF Resume */}
-            <div className="flex flex-col justify-between border border-ink/25 bg-cardstock/45 p-6 sm:p-8">
+            <div className="warm-card-glow flex flex-col justify-between rounded-3xl border border-rule p-7 shadow-soft sm:p-8">
               <div>
-                <div className="font-mono text-xs uppercase tracking-wider text-vermilion">
+                <span className="inline-flex rounded-full bg-vermilion/10 px-3 py-1 font-mono text-xs font-medium text-vermilion">
                   Option 1 · Fastest Start
-                </div>
-                <h2 className="mt-2 font-serif text-2xl font-medium text-ink">
-                  Upload your resume (PDF)
-                </h2>
+                </span>
+                <h2 className="mt-4 font-serif text-3xl text-ink">Upload your resume (PDF)</h2>
                 <p className="mt-2 text-sm leading-relaxed text-graphite sm:text-base">
-                  We extract your projects, internships, education, and skills page by page without
+                  We extract projects, internships, education, and skills page by page without
                   inventing claims. Max 5 MB.
                 </p>
               </div>
 
               {syntheticDemoOnly ? (
-                <div className="mt-6 border border-ochre/40 bg-ochre/10 p-4 text-sm text-ink">
+                <div className="mt-6 rounded-2xl border border-ochre/30 bg-ochre/10 p-4 text-sm text-ink">
                   Personal PDF uploads are disabled in public synthetic-only demo mode. Use{' '}
                   <button
                     type="button"
                     onClick={() => setDemoModalOpen(true)}
-                    className="font-medium text-vermilion underline"
+                    className="font-semibold text-vermilion underline"
                   >
                     Explore a demo
                   </button>{' '}
                   instead.
                 </div>
               ) : (
-                <label className="mt-6 flex cursor-pointer flex-col items-center justify-center border border-dashed border-ink/40 bg-paper px-6 py-8 text-center transition-colors hover:border-vermilion hover:bg-cardstock/30">
-                  <Upload className="h-7 w-7 text-vermilion" />
-                  <span className="mt-3 text-base font-medium text-ink">
+                <label className="mt-6 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-ink/20 bg-paper/70 px-6 py-9 text-center transition-all hover:border-vermilion hover:bg-vermilion/[0.03]">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-vermilion/10 text-vermilion">
+                    <Upload className="h-5 w-5" />
+                  </span>
+                  <span className="mt-3 text-base font-semibold text-ink">
                     {uploading ? 'Reading your resume…' : 'Choose a PDF file to upload'}
                   </span>
                   <span className="mt-1 text-xs text-graphite">
@@ -792,22 +795,20 @@ export function IdentityLabPage() {
               )}
             </div>
 
-            {/* Option 2: Create a Profile Manually */}
-            <div className="flex flex-col justify-between border border-rule bg-paper p-6 sm:p-8">
+            {/* Option 2: Manual Creation */}
+            <div className="flex flex-col justify-between rounded-3xl border border-rule bg-white p-7 shadow-soft sm:p-8">
               <div>
-                <div className="font-mono text-xs uppercase tracking-wider text-graphite">
+                <span className="inline-flex rounded-full bg-cardstock px-3 py-1 font-mono text-xs font-medium text-graphite">
                   Option 2 · Start Without a File
-                </div>
-                <h2 className="mt-2 font-serif text-2xl font-medium text-ink">
-                  Create a profile manually
-                </h2>
+                </span>
+                <h2 className="mt-4 font-serif text-3xl text-ink">Create a profile manually</h2>
                 <p className="mt-2 text-sm leading-relaxed text-graphite sm:text-base">
-                  Share your name, headline, technologies, and one concrete thing you&apos;ve built.
+                  Share your name, headline, core stack, and one concrete thing you&apos;ve built.
                 </p>
               </div>
 
               {syntheticDemoOnly ? (
-                <div className="mt-6 border border-rule bg-cardstock/50 p-4 text-sm text-graphite">
+                <div className="mt-6 rounded-2xl border border-rule bg-cardstock/50 p-4 text-sm text-graphite">
                   Manual personal profile creation is disabled in public synthetic demo mode.
                 </div>
               ) : starterMode === 'manual' ? (
@@ -818,32 +819,32 @@ export function IdentityLabPage() {
                       value={manualName}
                       onChange={(e) => setManualName(e.target.value)}
                       placeholder="Your full name"
-                      className="border border-rule bg-cardstock/30 px-3 py-2 text-sm"
+                      className="rounded-xl border border-rule bg-paper px-3.5 py-2 text-sm"
                     />
                     <input
                       value={manualLocation}
                       onChange={(e) => setManualLocation(e.target.value)}
                       placeholder="City (e.g. Bengaluru)"
-                      className="border border-rule bg-cardstock/30 px-3 py-2 text-sm"
+                      className="rounded-xl border border-rule bg-paper px-3.5 py-2 text-sm"
                     />
                   </div>
                   <input
                     value={manualHeadline}
                     onChange={(e) => setManualHeadline(e.target.value)}
                     placeholder="Headline (e.g. Backend & Applied ML Engineer)"
-                    className="w-full border border-rule bg-cardstock/30 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-rule bg-paper px-3.5 py-2 text-sm"
                   />
                   <input
                     value={manualSkills}
                     onChange={(e) => setManualSkills(e.target.value)}
                     placeholder="Core technologies (e.g. Python, FastAPI, React)"
-                    className="w-full border border-rule bg-cardstock/30 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-rule bg-paper px-3.5 py-2 text-sm"
                   />
                   <input
                     value={manualProjectTitle}
                     onChange={(e) => setManualProjectTitle(e.target.value)}
                     placeholder="Top project title (optional)"
-                    className="w-full border border-rule bg-cardstock/30 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-rule bg-paper px-3.5 py-2 text-sm"
                   />
                   {manualProjectTitle.trim() && (
                     <textarea
@@ -851,14 +852,14 @@ export function IdentityLabPage() {
                       value={manualProjectDesc}
                       onChange={(e) => setManualProjectDesc(e.target.value)}
                       placeholder="Briefly describe what you built and the outcome"
-                      className="w-full border border-rule bg-cardstock/30 px-3 py-2 text-sm"
+                      className="w-full rounded-xl border border-rule bg-paper px-3.5 py-2 text-sm"
                     />
                   )}
                   <div className="flex items-center gap-3 pt-1">
                     <button
                       type="submit"
                       disabled={creatingManual}
-                      className="bg-vermilion px-5 py-2.5 text-sm font-medium text-paper hover:bg-ink disabled:opacity-50"
+                      className="rounded-full bg-vermilion px-6 py-2.5 text-sm font-semibold text-paper hover:bg-ink disabled:opacity-50"
                     >
                       {creatingManual ? 'Creating…' : 'Create Profile'}
                     </button>
@@ -876,7 +877,7 @@ export function IdentityLabPage() {
                   <button
                     type="button"
                     onClick={() => setStarterMode('manual')}
-                    className="inline-flex w-full items-center justify-center gap-2 border border-ink bg-paper px-5 py-3.5 text-base font-medium text-ink transition-colors hover:bg-cardstock"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-ink bg-paper px-6 py-3.5 text-base font-semibold text-ink transition-colors hover:bg-cardstock"
                   >
                     <PenLine className="h-4 w-4" />
                     Enter my details manually
@@ -885,39 +886,26 @@ export function IdentityLabPage() {
               )}
             </div>
           </div>
-
-          {!activeCandidate && (
-            <div className="flex flex-wrap items-center justify-between gap-4 border border-rule bg-cardstock/40 px-6 py-4 text-sm text-graphite">
-              <span>Just browsing? Try a sample engineering profile first without entering your own data.</span>
-              <button
-                type="button"
-                onClick={() => setDemoModalOpen(true)}
-                className="font-medium text-vermilion underline underline-offset-4 hover:text-ink"
-              >
-                Choose a sample profile →
-              </button>
-            </div>
-          )}
         </section>
       )}
 
-      {/* Guided Profile Review Workspace (when a profile is active) */}
+      {/* Guided Profile Review Workspace */}
       {activeCandidate && (
         <section className="space-y-6">
-          {/* Active Profile Header Bar */}
-          <div className="flex flex-col justify-between gap-4 border border-rule bg-cardstock/60 p-6 sm:flex-row sm:items-center">
+          {/* Active Identity Card */}
+          <div className="flex flex-col justify-between gap-4 rounded-3xl border border-rule bg-white p-6 shadow-soft sm:flex-row sm:items-center sm:p-7">
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="font-serif text-2xl font-medium text-ink sm:text-[28px]">
+                <h2 className="font-serif text-3xl text-ink">
                   {activeCandidate.full_name.replace(/^\[Synthetic Fixture [A-C]\]\s*/i, '')}
                 </h2>
                 {activeCandidate.is_synthetic_fixture && (
-                  <span className="border border-ochre/35 bg-ochre/10 px-2.5 py-0.5 text-xs font-medium text-ochre">
+                  <span className="rounded-full border border-ochre/30 bg-ochre/10 px-3 py-0.5 text-xs font-medium text-ochre">
                     Sample Profile
                   </span>
                 )}
                 {activeCandidate.profile_confirmed && (
-                  <span className="inline-flex items-center gap-1 border border-evidence/35 bg-evidence/10 px-2.5 py-0.5 text-xs font-medium text-evidence">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-evidence/30 bg-evidence/10 px-3 py-0.5 text-xs font-medium text-evidence">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Saved
                   </span>
@@ -932,40 +920,41 @@ export function IdentityLabPage() {
               type="button"
               disabled={savingPrefs || savingProfile}
               onClick={() => void handleSavePreferences(true)}
-              className="inline-flex items-center justify-center gap-2 bg-vermilion px-6 py-3.5 text-sm font-medium text-paper transition-colors hover:bg-ink disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-vermilion px-6 py-3.5 text-sm font-semibold text-paper shadow-soft transition-all hover:-translate-y-0.5 hover:bg-ink disabled:opacity-50"
             >
               {savingProfile ? 'Finding founders…' : 'Save & Find Matching Founders'}
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
 
-          {/* 5 Guided Review Tabs */}
-          <div className="border-b border-rule">
-            <nav aria-label="Profile review sections" className="flex flex-wrap gap-6">
-              {(
-                [
-                  ['experience', `Experience (${experienceProofs.length})`],
-                  ['projects', `Projects (${projectProofs.length})`],
-                  ['skills', `Technical skills (${activeCandidate.extracted_skills.length})`],
-                  ['education', `Education (${educationProofs.length})`],
-                  ['interests', 'Interests & Goals'],
-                ] as Array<[ReviewSectionKey, string]>
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setActiveTab(key)}
-                  className={`border-b-2 pb-3 text-sm font-medium transition-colors ${
-                    activeTab === key
-                      ? 'border-vermilion text-ink'
-                      : 'border-transparent text-graphite hover:text-ink'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </nav>
-          </div>
+          {/* Pill Navigation Across Profile Sections */}
+          <nav
+            aria-label="Profile review sections"
+            className="inline-flex flex-wrap gap-1.5 rounded-full border border-rule bg-cardstock/60 p-1.5"
+          >
+            {(
+              [
+                ['experience', `Experience (${experienceProofs.length})`],
+                ['projects', `Projects (${projectProofs.length})`],
+                ['skills', `Technical skills (${activeCandidate.extracted_skills.length})`],
+                ['education', `Education (${educationProofs.length})`],
+                ['interests', 'Interests & Goals'],
+              ] as Array<[ReviewSectionKey, string]>
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActiveTab(key)}
+                className={`rounded-full px-4 py-2 text-xs font-semibold transition-all sm:text-sm ${
+                  activeTab === key
+                    ? 'bg-ink text-paper shadow-sm'
+                    : 'text-graphite hover:text-ink'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
 
           {/* Section Content */}
           {(activeTab === 'experience' || activeTab === 'projects' || activeTab === 'education') && (
@@ -991,7 +980,7 @@ export function IdentityLabPage() {
                     );
                     setShowAddProof((v) => !v);
                   }}
-                  className="inline-flex items-center gap-1.5 border border-ink bg-paper px-4 py-2 text-sm font-medium text-ink hover:bg-cardstock"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-ink bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-cardstock"
                 >
                   <Plus className="h-4 w-4" />
                   Add {activeTab === 'experience' ? 'role' : activeTab === 'education' ? 'education' : 'project'}
@@ -1001,16 +990,16 @@ export function IdentityLabPage() {
               {showAddProof && (
                 <form
                   onSubmit={handleAddProof}
-                  className="space-y-4 border border-ink/25 bg-cardstock/50 p-6"
+                  className="space-y-4 rounded-2xl border border-ink/20 bg-white p-6 shadow-soft"
                 >
-                  <h3 className="font-serif text-xl font-medium">Add an entry</h3>
+                  <h3 className="font-serif text-2xl text-ink">Add an entry</h3>
                   <div className="grid gap-4 sm:grid-cols-3">
                     <div>
-                      <label className="block text-xs font-medium text-graphite">Category</label>
+                      <label className="block text-xs font-semibold text-graphite">Category</label>
                       <select
                         value={newProofType}
                         onChange={(e) => setNewProofType(e.target.value as ProofKind)}
-                        className="mt-1.5 w-full border border-rule bg-paper px-3 py-2 text-sm"
+                        className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3 py-2 text-sm"
                       >
                         <option value="project">Project</option>
                         <option value="experience">Work Experience</option>
@@ -1019,36 +1008,36 @@ export function IdentityLabPage() {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-graphite">Title</label>
+                      <label className="block text-xs font-semibold text-graphite">Title</label>
                       <input
                         required
                         value={newTitle}
                         onChange={(e) => setNewTitle(e.target.value)}
                         placeholder="e.g. FastAPI Inference Proxy"
-                        className="mt-1.5 w-full border border-rule bg-paper px-3 py-2 text-sm"
+                        className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3 py-2 text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-graphite">
+                      <label className="block text-xs font-semibold text-graphite">
                         Organization (optional)
                       </label>
                       <input
                         value={newOrg}
                         onChange={(e) => setNewOrg(e.target.value)}
                         placeholder="Company or University"
-                        className="mt-1.5 w-full border border-rule bg-paper px-3 py-2 text-sm"
+                        className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3 py-2 text-sm"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-graphite">Description</label>
+                    <label className="block text-xs font-semibold text-graphite">Description</label>
                     <textarea
                       required
                       rows={3}
                       value={newDesc}
                       onChange={(e) => setNewDesc(e.target.value)}
                       placeholder="What did you build, and how did it work?"
-                      className="mt-1.5 w-full border border-rule bg-paper px-3 py-2 text-sm"
+                      className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3 py-2 text-sm"
                     />
                   </div>
                   <div className="grid gap-4 sm:grid-cols-3">
@@ -1056,33 +1045,33 @@ export function IdentityLabPage() {
                       value={newTags}
                       onChange={(e) => setNewTags(e.target.value)}
                       placeholder="Technologies (Python, React…)"
-                      className="border border-rule bg-paper px-3 py-2 text-sm"
+                      className="rounded-xl border border-rule bg-paper px-3 py-2 text-sm"
                     />
                     <input
                       value={newImpact}
                       onChange={(e) => setNewImpact(e.target.value)}
                       placeholder="Measurable outcome (optional)"
-                      className="border border-rule bg-paper px-3 py-2 text-sm"
+                      className="rounded-xl border border-rule bg-paper px-3 py-2 text-sm"
                     />
                     <input
                       type="url"
                       value={newExternalUrl}
                       onChange={(e) => setNewExternalUrl(e.target.value)}
                       placeholder="GitHub / demo URL (optional)"
-                      className="border border-rule bg-paper px-3 py-2 text-sm"
+                      className="rounded-xl border border-rule bg-paper px-3 py-2 text-sm"
                     />
                   </div>
                   <div className="flex gap-3">
                     <button
                       type="submit"
-                      className="bg-vermilion px-5 py-2 text-sm font-medium text-paper hover:bg-ink"
+                      className="rounded-full bg-vermilion px-5 py-2 text-sm font-semibold text-paper hover:bg-ink"
                     >
                       Add to profile
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowAddProof(false)}
-                      className="border border-rule px-4 py-2 text-sm text-graphite hover:text-ink"
+                      className="rounded-full border border-rule px-5 py-2 text-sm text-graphite hover:text-ink"
                     >
                       Cancel
                     </button>
@@ -1092,12 +1081,12 @@ export function IdentityLabPage() {
 
               {activeTab === 'experience' &&
                 (experienceProofs.length === 0 ? (
-                  <div className="border border-rule bg-cardstock/35 p-6 text-base text-graphite">
-                    No work or internship roles added yet. Add a role above or switch to{' '}
+                  <div className="rounded-2xl border border-rule bg-cardstock/40 p-7 text-base text-graphite">
+                    No work or internship roles added yet. Add a role above or inspect{' '}
                     <button
                       type="button"
                       onClick={() => setActiveTab('projects')}
-                      className="font-medium text-vermilion underline"
+                      className="font-semibold text-vermilion underline"
                     >
                       Projects
                     </button>
@@ -1109,9 +1098,9 @@ export function IdentityLabPage() {
 
               {activeTab === 'projects' &&
                 (projectProofs.length === 0 ? (
-                  <div className="border border-rule bg-cardstock/35 p-6 text-base text-graphite">
-                    No projects added yet. Adding even one concrete project helps startups see what
-                    you can ship.
+                  <div className="rounded-2xl border border-rule bg-cardstock/40 p-7 text-base text-graphite">
+                    No projects added yet. Adding even one concrete build helps founders see how you
+                    solve problems.
                   </div>
                 ) : (
                   <div className="space-y-4">{projectProofs.map(renderProofCard)}</div>
@@ -1119,7 +1108,7 @@ export function IdentityLabPage() {
 
               {activeTab === 'education' &&
                 (educationProofs.length === 0 ? (
-                  <div className="border border-rule bg-cardstock/35 p-6 text-base text-graphite">
+                  <div className="rounded-2xl border border-rule bg-cardstock/40 p-7 text-base text-graphite">
                     No education entries recorded. Add one above if helpful.
                   </div>
                 ) : (
@@ -1129,24 +1118,23 @@ export function IdentityLabPage() {
           )}
 
           {activeTab === 'skills' && (
-            <div className="space-y-6 border border-rule bg-paper p-6 sm:p-8">
+            <div className="space-y-6 rounded-3xl border border-rule bg-white p-6 shadow-soft sm:p-8">
               <div>
-                <h3 className="font-serif text-2xl font-medium text-ink">Technical skills</h3>
+                <h3 className="font-serif text-3xl text-ink">Technical skills</h3>
                 <p className="mt-1.5 text-sm text-graphite sm:text-base">
-                  Listed skills help with discovery, while your shipped projects and work experience
-                  provide the strongest proof when founders evaluate fit.
+                  Skills help discovery, while your shipped projects and roles provide concrete proof.
                 </p>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-ink">
+                <label className="block text-sm font-semibold text-ink">
                   Technologies &amp; tools (comma-separated)
                 </label>
                 <textarea
                   rows={3}
                   value={skillsText}
                   onChange={(e) => setSkillsText(e.target.value)}
-                  className="mt-2 w-full border border-rule bg-cardstock/30 p-3 text-base"
+                  className="mt-2 w-full rounded-xl border border-rule bg-paper p-3.5 text-base"
                 />
               </div>
 
@@ -1155,7 +1143,7 @@ export function IdentityLabPage() {
                   {parseCommaList(skillsText).map((skill) => (
                     <span
                       key={skill}
-                      className="border border-rule bg-cardstock/70 px-3 py-1 font-mono text-xs text-ink"
+                      className="rounded-full border border-rule bg-paper px-3.5 py-1 font-mono text-xs text-ink"
                     >
                       {skill}
                     </span>
@@ -1165,7 +1153,7 @@ export function IdentityLabPage() {
 
               {skillProofs.length > 0 && (
                 <div className="space-y-3 border-t border-rule pt-4">
-                  <div className="text-xs font-medium uppercase tracking-wider text-graphite">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
                     Skill entries from your resume
                   </div>
                   {skillProofs.map(renderProofCard)}
@@ -1177,7 +1165,7 @@ export function IdentityLabPage() {
                   type="button"
                   disabled={savingPrefs}
                   onClick={() => void handleSavePreferences(false)}
-                  className="inline-flex items-center gap-2 bg-ink px-5 py-2.5 text-sm font-medium text-paper hover:bg-vermilion disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-2.5 text-sm font-semibold text-paper hover:bg-vermilion disabled:opacity-50"
                 >
                   <Save className="h-4 w-4" />
                   {savingPrefs ? 'Saving…' : 'Save skills'}
@@ -1187,9 +1175,9 @@ export function IdentityLabPage() {
           )}
 
           {activeTab === 'interests' && (
-            <div className="space-y-6 border border-rule bg-paper p-6 sm:p-8">
+            <div className="space-y-6 rounded-3xl border border-rule bg-white p-6 shadow-soft sm:p-8">
               <div>
-                <h3 className="font-serif text-2xl font-medium text-ink">
+                <h3 className="font-serif text-3xl text-ink">
                   Your details, interests &amp; career goals
                 </h3>
                 <p className="mt-1.5 text-sm text-graphite sm:text-base">
@@ -1200,89 +1188,89 @@ export function IdentityLabPage() {
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <div>
-                  <label className="block text-sm font-medium text-ink">Full name</label>
+                  <label className="block text-sm font-semibold text-ink">Full name</label>
                   <input
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="mt-1.5 w-full border border-rule bg-cardstock/30 px-3 py-2 text-base"
+                    className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2.5 text-base"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-ink">Headline</label>
+                  <label className="block text-sm font-semibold text-ink">Headline</label>
                   <input
                     value={headline}
                     onChange={(e) => setHeadline(e.target.value)}
-                    className="mt-1.5 w-full border border-rule bg-cardstock/30 px-3 py-2 text-base"
+                    className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2.5 text-base"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-ink">Current city</label>
+                  <label className="block text-sm font-semibold text-ink">Current city</label>
                   <input
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
-                    className="mt-1.5 w-full border border-rule bg-cardstock/30 px-3 py-2 text-base"
+                    className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2.5 text-base"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-ink">
+                  <label className="block text-sm font-semibold text-ink">
                     Preferred cities / remote
                   </label>
                   <input
                     value={preferredLocations}
                     onChange={(e) => setPreferredLocations(e.target.value)}
                     placeholder="Bengaluru, Remote"
-                    className="mt-1.5 w-full border border-rule bg-cardstock/30 px-3 py-2 text-base"
+                    className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2.5 text-base"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-ink">
+                  <label className="block text-sm font-semibold text-ink">
                     Target industries &amp; sectors
                   </label>
                   <input
                     value={targetIndustries}
                     onChange={(e) => setTargetIndustries(e.target.value)}
                     placeholder="AI Infrastructure, Developer Tools, Fintech"
-                    className="mt-1.5 w-full border border-rule bg-cardstock/30 px-3 py-2 text-base"
+                    className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2.5 text-base"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-ink">
+                  <label className="block text-sm font-semibold text-ink">
                     Preferred company stages
                   </label>
                   <input
                     value={targetStages}
                     onChange={(e) => setTargetStages(e.target.value)}
                     placeholder="Seed, Series A, Series B"
-                    className="mt-1.5 w-full border border-rule bg-cardstock/30 px-3 py-2 text-base"
+                    className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2.5 text-base"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-ink">GitHub URL</label>
+                  <label className="block text-sm font-semibold text-ink">GitHub URL</label>
                   <input
                     value={githubUrl}
                     onChange={(e) => setGithubUrl(e.target.value)}
-                    className="mt-1.5 w-full border border-rule bg-cardstock/30 px-3 py-2 text-sm"
+                    className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2.5 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-ink">Portfolio URL</label>
+                  <label className="block text-sm font-semibold text-ink">Portfolio URL</label>
                   <input
                     value={portfolioUrl}
                     onChange={(e) => setPortfolioUrl(e.target.value)}
-                    className="mt-1.5 w-full border border-rule bg-cardstock/30 px-3 py-2 text-sm"
+                    className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2.5 text-sm"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-ink">
+                <label className="block text-sm font-semibold text-ink">
                   Technical interests (used directly in matching)
                 </label>
                 <input
                   value={technicalInterests}
                   onChange={(e) => setTechnicalInterests(e.target.value)}
                   placeholder="llm inference, observability, python, voice"
-                  className="mt-1.5 w-full border border-rule bg-cardstock/30 px-3 py-2 text-base"
+                  className="mt-1.5 w-full rounded-xl border border-rule bg-paper px-3.5 py-2.5 text-base"
                 />
                 {activeCandidate.extracted_domain_interests.length > 0 && (
                   <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-graphite">
@@ -1292,7 +1280,7 @@ export function IdentityLabPage() {
                         key={hint}
                         type="button"
                         onClick={() => addRecommendedInterest(hint)}
-                        className="border border-rule bg-cardstock/60 px-2.5 py-0.5 font-mono text-xs text-ink hover:border-vermilion hover:text-vermilion"
+                        className="rounded-full border border-rule bg-paper px-3 py-1 font-mono text-xs text-ink hover:border-vermilion hover:text-vermilion"
                       >
                         + {hint}
                       </button>
@@ -1302,7 +1290,7 @@ export function IdentityLabPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-ink">
+                <label className="block text-sm font-semibold text-ink">
                   Career goals (one per line)
                 </label>
                 <textarea
@@ -1310,7 +1298,7 @@ export function IdentityLabPage() {
                   value={statedGoals}
                   onChange={(e) => setStatedGoals(e.target.value)}
                   placeholder="Join an early-stage Indian AI infrastructure team working on latency and reliability."
-                  className="mt-1.5 w-full border border-rule bg-cardstock/30 p-3 text-base"
+                  className="mt-1.5 w-full rounded-xl border border-rule bg-paper p-3.5 text-base"
                 />
               </div>
 
@@ -1319,7 +1307,7 @@ export function IdentityLabPage() {
                   type="button"
                   disabled={savingPrefs}
                   onClick={() => void handleSavePreferences(false)}
-                  className="inline-flex items-center gap-2 border border-ink bg-paper px-5 py-2.5 text-sm font-medium text-ink hover:bg-cardstock disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-full border border-ink bg-white px-6 py-2.5 text-sm font-semibold text-ink hover:bg-cardstock disabled:opacity-50"
                 >
                   <Save className="h-4 w-4" />
                   {savingPrefs ? 'Saving…' : 'Save preferences'}
@@ -1328,7 +1316,7 @@ export function IdentityLabPage() {
                   type="button"
                   disabled={savingPrefs || savingProfile}
                   onClick={() => void handleSavePreferences(true)}
-                  className="inline-flex items-center gap-2 bg-vermilion px-6 py-2.5 text-sm font-medium text-paper hover:bg-ink disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-full bg-vermilion px-6 py-2.5 text-sm font-semibold text-paper hover:bg-ink disabled:opacity-50"
                 >
                   Save &amp; Find Matching Founders
                   <ArrowRight className="h-4 w-4" />
@@ -1337,23 +1325,24 @@ export function IdentityLabPage() {
             </div>
           )}
 
-          {/* Progressive Disclosure: Test-email verification, Raw CV text, Profile Deletion */}
-          <details className="border border-rule bg-cardstock/35 p-5">
-            <summary className="cursor-pointer text-sm font-medium text-ink">
+          {/* Progressive Disclosure: Advanced Test Email Verification & Privacy */}
+          <details className="rounded-2xl border border-rule bg-cardstock/45 p-5">
+            <summary className="cursor-pointer text-sm font-semibold text-ink">
               Advanced settings: candidate test-email verification, raw resume text &amp; privacy
             </summary>
 
             <div className="mt-5 grid gap-6 border-t border-rule pt-5 md:grid-cols-2">
-              {/* Candidate-only Test Email OTP Verification */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-sm font-medium text-ink">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-ink">
                     <MailCheck className="h-4 w-4 text-vermilion" />
                     Test-Email Ownership Verification
                   </div>
                   <span
-                    className={`font-mono text-xs ${
-                      activeCandidate.test_email_verified ? 'text-evidence' : 'text-ochre'
+                    className={`rounded-full px-2.5 py-0.5 font-mono text-xs ${
+                      activeCandidate.test_email_verified
+                        ? 'bg-evidence/10 text-evidence'
+                        : 'bg-ochre/10 text-ochre'
                     }`}
                   >
                     {activeCandidate.test_email_verified ? 'Verified' : 'Unverified'}
@@ -1361,21 +1350,21 @@ export function IdentityLabPage() {
                 </div>
                 <p className="text-xs leading-relaxed text-graphite">
                   Required only if you want to send yourself SMTP preview tests from Letter Room.
-                  Copy and export always work without SMTP.
+                  Copy and export always work independently.
                 </p>
                 <input
                   type="email"
                   value={testEmail}
                   onChange={(e) => setTestEmail(e.target.value)}
                   placeholder="your-email@domain.com"
-                  className="w-full border border-rule bg-paper px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-rule bg-white px-3.5 py-2 text-sm"
                 />
                 {!syntheticDemoOnly && (
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => void handleRequestOtp()}
-                      className="border border-ink bg-paper px-3.5 py-2 text-xs font-medium text-ink hover:bg-ink hover:text-paper"
+                      className="rounded-full border border-ink bg-white px-4 py-1.5 text-xs font-semibold text-ink hover:bg-ink hover:text-paper"
                     >
                       Request verification code
                     </button>
@@ -1384,38 +1373,37 @@ export function IdentityLabPage() {
                       value={otpCode}
                       onChange={(e) => setOtpCode(e.target.value)}
                       placeholder="Enter code"
-                      className="w-32 border border-rule bg-paper px-3 py-1.5 font-mono text-xs"
+                      className="w-32 rounded-xl border border-rule bg-white px-3 py-1.5 font-mono text-xs"
                     />
                     <button
                       type="button"
                       disabled={!otpCode.trim()}
                       onClick={() => void handleConfirmOtp()}
-                      className="bg-evidence px-3.5 py-2 text-xs font-medium text-paper disabled:opacity-40"
+                      className="rounded-full bg-evidence px-4 py-1.5 text-xs font-semibold text-paper disabled:opacity-40"
                     >
                       Verify
                     </button>
                   </div>
                 )}
                 {otpNotice && (
-                  <div className="border border-rule bg-paper p-2.5 text-xs text-ink">
+                  <div className="rounded-xl border border-rule bg-white p-3 text-xs text-ink">
                     {otpNotice}
                   </div>
                 )}
               </div>
 
-              {/* Raw CV Text & Profile Deletion */}
               <div className="space-y-4">
                 <div>
                   <button
                     type="button"
                     onClick={() => setShowRawCv((v) => !v)}
-                    className="inline-flex items-center gap-2 text-sm font-medium text-ink hover:text-vermilion"
+                    className="inline-flex items-center gap-2 text-sm font-semibold text-ink hover:text-vermilion"
                   >
                     <FileText className="h-4 w-4" />
                     {showRawCv ? 'Hide raw extracted resume text' : 'Inspect raw extracted resume text'}
                   </button>
                   {showRawCv && (
-                    <pre className="mt-2 max-h-48 overflow-auto border border-rule bg-paper p-3 font-mono text-xs whitespace-pre-wrap text-ink">
+                    <pre className="mt-2 max-h-48 overflow-auto rounded-xl border border-rule bg-white p-3 font-mono text-xs whitespace-pre-wrap text-ink">
                       {activeCandidate.raw_cv_text || 'No raw resume text stored for this profile.'}
                     </pre>
                   )}
@@ -1426,7 +1414,7 @@ export function IdentityLabPage() {
                     <button
                       type="button"
                       onClick={() => void handleDeleteCandidate()}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-vermilion hover:underline"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-vermilion hover:underline"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Delete this profile and uploaded resume from workspace

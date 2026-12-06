@@ -112,15 +112,15 @@ export function RelationshipLogPage() {
 
   if (!activeCandidate) {
     return (
-      <div className="mx-auto max-w-xl border border-rule bg-cardstock/50 p-10 text-center">
-        <h1 className="font-serif text-3xl font-medium text-ink">Track every conversation</h1>
+      <div className="mx-auto max-w-xl rounded-3xl border border-rule bg-white p-10 text-center shadow-soft">
+        <h1 className="font-serif text-3xl text-ink">Track every conversation</h1>
         <p className="mt-3 text-base text-graphite">
           Upload your resume or pick a sample profile in My Profile to log replies, follow-ups,
           and coffee chats.
         </p>
         <Link
           to="/identity"
-          className="mt-6 inline-block bg-vermilion px-6 py-3 text-sm font-medium text-paper hover:bg-ink"
+          className="mt-6 inline-block rounded-full bg-vermilion px-7 py-3 text-sm font-semibold text-paper hover:bg-ink"
         >
           Go to My Profile
         </Link>
@@ -134,37 +134,40 @@ export function RelationshipLogPage() {
         <div className="font-mono text-xs uppercase tracking-[0.18em] text-vermilion">
           Outreach · Relationship Log
         </div>
-        <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight text-ink sm:text-[42px]">
-          Replies, follow-ups &amp; coffee chats
+        <h1 className="mt-2 font-serif text-4xl font-normal tracking-tight text-ink sm:text-5xl">
+          Replies, follow-ups &amp; <span className="italic">coffee chats</span>
         </h1>
         <p className="mt-2.5 max-w-2xl text-base leading-relaxed text-graphite sm:text-lg">
-          Chronological record for <strong className="font-medium text-ink">{activeCandidate.full_name}</strong>.
-          Every entry reflects an actual saved draft, export, reply, or conversation update.
+          Chronological journal for{' '}
+          <strong className="font-semibold text-ink">
+            {activeCandidate.full_name.replace(/^\[Synthetic Fixture [A-C]\]\s*/i, '')}
+          </strong>
+          . Every milestone reflects an actual saved draft, export, reply, or conversation update.
         </p>
       </header>
 
       {error && (
-        <div className="border border-vermilion bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
+        <div className="rounded-2xl border border-vermilion/40 bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
           {error}
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-12">
-        {/* Record Event Form */}
-        <section className="border border-rule bg-cardstock/50 p-6 lg:col-span-4">
-          <h2 className="flex items-center gap-2 font-serif text-2xl font-medium text-ink">
+      <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+        {/* Sticky Left Panel: Record Update */}
+        <section className="warm-card-glow min-w-0 rounded-3xl border border-rule p-6 shadow-soft lg:sticky lg:top-24 lg:col-span-4">
+          <h2 className="flex items-center gap-2 font-serif text-3xl text-ink">
             <Plus className="h-5 w-5 text-vermilion" />
             Record an update
           </h2>
           <form onSubmit={handleAddEvent} className="mt-5 space-y-4">
             <div>
-              <label className="block text-xs font-medium uppercase tracking-wider text-graphite">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-graphite">
                 Founder &amp; Company
               </label>
               <select
                 value={selectedThesisId}
                 onChange={(e) => setSelectedThesisId(Number(e.target.value))}
-                className="mt-1.5 w-full border border-rule bg-paper px-3 py-2 text-sm"
+                className="mt-1.5 w-full rounded-xl border border-rule bg-white px-3.5 py-2.5 text-sm"
               >
                 {matches.map((m) => (
                   <option key={m.thesis_id} value={m.thesis_id}>
@@ -175,13 +178,13 @@ export function RelationshipLogPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium uppercase tracking-wider text-graphite">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-graphite">
                 Update type
               </label>
               <select
                 value={eventType}
                 onChange={(e) => setEventType(e.target.value as LogEventType)}
-                className="mt-1.5 w-full border border-rule bg-paper px-3 py-2 text-sm"
+                className="mt-1.5 w-full rounded-xl border border-rule bg-white px-3.5 py-2.5 text-sm"
               >
                 <option value="coffee_chat_scheduled">Coffee Chat Scheduled</option>
                 <option value="coffee_chat_completed">Coffee Chat Completed</option>
@@ -192,19 +195,19 @@ export function RelationshipLogPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium uppercase tracking-wider text-graphite">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-graphite">
                 Follow-up reminder date (optional)
               </label>
               <input
                 type="date"
                 value={followUpDate}
                 onChange={(e) => setFollowUpDate(e.target.value)}
-                className="mt-1.5 w-full border border-rule bg-paper px-3 py-2 text-sm"
+                className="mt-1.5 w-full rounded-xl border border-rule bg-white px-3.5 py-2.5 text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium uppercase tracking-wider text-graphite">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-graphite">
                 Notes
               </label>
               <textarea
@@ -213,37 +216,37 @@ export function RelationshipLogPage() {
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Summary of founder reply, coffee chat topic, or next step…"
-                className="mt-1.5 w-full border border-rule bg-paper p-3 text-sm"
+                className="mt-1.5 w-full rounded-xl border border-rule bg-white p-3.5 text-sm"
               />
             </div>
 
             <button
               type="submit"
               disabled={!selectedThesisId || submitting}
-              className="w-full bg-vermilion py-2.5 text-sm font-medium text-paper transition-colors hover:bg-ink disabled:opacity-50"
+              className="w-full rounded-full bg-vermilion py-3 text-sm font-semibold text-paper shadow-sm transition-colors hover:bg-ink disabled:opacity-50"
             >
               {submitting ? 'Saving…' : 'Log Event'}
             </button>
           </form>
         </section>
 
-        {/* Chronological Ledger */}
-        <section className="space-y-4 lg:col-span-8">
-          <div className="flex flex-wrap items-center gap-3 border border-rule bg-cardstock/40 p-3.5">
+        {/* Connected Vertical Timeline */}
+        <section className="min-w-0 space-y-4 lg:col-span-8">
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-rule bg-cardstock/50 p-3.5">
             <div className="relative min-w-[200px] flex-1">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-graphite" />
+              <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-graphite" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search founder, startup, or notes…"
-                className="w-full border border-rule bg-paper py-1.5 pl-9 pr-3 text-sm"
+                className="w-full rounded-xl border border-rule bg-white py-2 pl-9 pr-3 text-sm"
               />
             </div>
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="border border-rule bg-paper px-3 py-1.5 text-sm"
+              className="rounded-xl border border-rule bg-white px-3 py-2 text-sm"
             >
               <option value="">All Updates</option>
               {eventTypesPresent.map((t) => (
@@ -252,7 +255,7 @@ export function RelationshipLogPage() {
                 </option>
               ))}
             </select>
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+            <label className="inline-flex cursor-pointer items-center gap-2 px-2 text-xs font-medium text-ink">
               <input
                 type="checkbox"
                 checked={followUpOnly}
@@ -266,23 +269,45 @@ export function RelationshipLogPage() {
           {loading ? (
             <LoadingSkeleton rows={4} />
           ) : filteredEvents.length === 0 ? (
-            <div className="border border-dashed border-rule bg-cardstock/35 p-10 text-center text-base text-graphite">
+            <div className="rounded-3xl border border-dashed border-rule bg-cardstock/35 p-10 text-center text-base text-graphite">
               No outreach activity recorded yet. Save or export a draft in Letter Room, or log a
               coffee chat on the left.
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="relative space-y-4 pl-8 before:absolute before:bottom-6 before:left-3 before:top-6 before:w-px before:bg-rule">
               {filteredEvents.map((ev) => {
                 const match = thesisLookup.get(ev.thesis_id);
+                const isHighlight =
+                  ev.event_type === 'coffee_chat_scheduled' ||
+                  ev.event_type === 'coffee_chat_completed' ||
+                  ev.event_type === 'replied';
+
                 return (
-                  <article key={ev.id} className="border border-rule bg-paper p-5">
+                  <article
+                    key={ev.id}
+                    className="relative rounded-2xl border border-rule bg-white p-5 shadow-soft"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`absolute -left-[25px] top-6 h-3.5 w-3.5 rounded-full border-2 ${
+                        isHighlight
+                          ? 'border-vermilion bg-vermilion'
+                          : 'border-ink/40 bg-paper'
+                      }`}
+                    />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="border border-rule bg-cardstock px-2.5 py-0.5 font-mono text-xs uppercase tracking-wider text-ink">
+                        <span
+                          className={`rounded-full px-3 py-0.5 font-mono text-xs uppercase tracking-wider ${
+                            isHighlight
+                              ? 'bg-vermilion/10 font-semibold text-vermilion'
+                              : 'border border-rule bg-paper text-ink'
+                          }`}
+                        >
                           {ev.event_type.replace(/_/g, ' ')}
                         </span>
                         {ev.is_synthetic_fixture && (
-                          <span className="border border-ochre/35 bg-ochre/5 px-2 py-0.5 font-mono text-xs text-ochre">
+                          <span className="rounded-full border border-ochre/25 bg-ochre/5 px-2.5 py-0.5 font-mono text-xs text-ochre">
                             Sample profile event
                           </span>
                         )}
@@ -293,11 +318,14 @@ export function RelationshipLogPage() {
                     </div>
 
                     {match && (
-                      <div className="mt-2.5 text-base font-medium text-ink">
+                      <div className="mt-2.5 text-lg font-serif text-ink">
                         <Link to={`/founders/${match.founder.id}`} className="hover:text-vermilion">
                           {match.founder.full_name}
                         </Link>
-                        <span className="font-normal text-graphite"> · {match.startup.name}</span>
+                        <span className="font-sans text-sm font-normal text-graphite">
+                          {' '}
+                          · {match.startup.name}
+                        </span>
                       </div>
                     )}
 
@@ -313,7 +341,7 @@ export function RelationshipLogPage() {
                       {ev.letter_id && (
                         <Link
                           to={`/letters/${ev.letter_id}`}
-                          className="font-medium text-vermilion hover:underline"
+                          className="font-semibold text-vermilion hover:underline"
                         >
                           Open Draft #{ev.letter_id} →
                         </Link>
