@@ -38,7 +38,9 @@ def seed_curated_database(db: Session, seed_path: Path | str | None = None) -> d
                 problem_tags=s_rec.problem_tags,
                 is_explicitly_hiring=s_rec.is_explicitly_hiring,
                 hiring_source_url=s_rec.hiring_source_url,
+                hiring_captured_at=s_rec.hiring_captured_at,
                 listed_hiring_roles=s_rec.listed_hiring_roles,
+                hiring_role_records=[r.model_dump(mode="json") for r in s_rec.hiring_role_records],
                 source_urls=s_rec.source_urls,
                 evidence_status=s_rec.evidence_status,
                 review_status=s_rec.review_status,
@@ -59,7 +61,9 @@ def seed_curated_database(db: Session, seed_path: Path | str | None = None) -> d
             startup.problem_tags = s_rec.problem_tags
             startup.is_explicitly_hiring = s_rec.is_explicitly_hiring
             startup.hiring_source_url = s_rec.hiring_source_url
+            startup.hiring_captured_at = s_rec.hiring_captured_at
             startup.listed_hiring_roles = s_rec.listed_hiring_roles
+            startup.hiring_role_records = [r.model_dump(mode="json") for r in s_rec.hiring_role_records]
             startup.source_urls = s_rec.source_urls
             startup.evidence_status = s_rec.evidence_status
             startup.review_status = s_rec.review_status

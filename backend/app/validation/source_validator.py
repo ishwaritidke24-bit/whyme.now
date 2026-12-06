@@ -149,6 +149,18 @@ class SignalSeedRecord(BaseModel):
         return self.source_published_at is not None and self.review_status != "flagged"
 
 
+class HiringRoleRecord(BaseModel):
+    title: str = Field(..., min_length=2, max_length=200)
+    location: str = Field(..., min_length=2, max_length=120)
+    source_url: str
+    captured_at: date
+
+    @model_validator(mode="after")
+    def validate_role_url(self) -> "HiringRoleRecord":
+        self.source_url = _validate_public_http_url(self.source_url)
+        return self
+
+
 class StartupSeedRecord(BaseModel):
     slug: str = Field(..., min_length=2, max_length=120)
     name: str = Field(..., min_length=2, max_length=180)
@@ -162,7 +174,9 @@ class StartupSeedRecord(BaseModel):
     problem_tags: list[str] = Field(default_factory=list)
     is_explicitly_hiring: bool = False
     hiring_source_url: Optional[str] = None
+    hiring_captured_at: Optional[date] = None
     listed_hiring_roles: list[str] = Field(default_factory=list)
+    hiring_role_records: list[HiringRoleRecord] = Field(default_factory=list)
     source_urls: list[str] = Field(..., min_length=1)
     evidence_status: EvidenceStatusType = "source_reviewed"
     review_status: ReviewStatusType = "source_reviewed"
@@ -200,10 +214,14 @@ class StartupSeedRecord(BaseModel):
             raise ValueError(
                 f"Startup {self.name!r}: is_explicitly_hiring=True requires hiring_source_url or an explicit hiring signal"
             )
-        if self.is_explicitly_hiring and not [r for r in self.listed_hiring_roles if r.strip()]:
+        if self.is_explicitly_hiring and not ([r for r in self.listed_hiring_roles if r.strip()] and self.hiring_role_records):
             raise ValueError(
-                f"Startup {self.name!r}: is_explicitly_hiring=True requires actual listed_hiring_roles, "
+                f"Startup {self.name!r}: is_explicitly_hiring=True requires actual listed_hiring_roles and role-specific hiring_role_records, "
                 "not just a generic careers landing page"
+            )
+        if self.is_explicitly_hiring and self.hiring_captured_at is None:
+            raise ValueError(
+                f"Startup {self.name!r}: is_explicitly_hiring=True requires hiring_captured_at"
             )
         if not self.is_explicitly_hiring and has_hiring_signal:
             raise ValueError(

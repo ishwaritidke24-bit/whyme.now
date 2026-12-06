@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -462,8 +462,8 @@ def test_claim_auditor_rejects_unsupported_contextual_additions_with_unchanged_n
 
     # Keep 420ms and 180ms IDENTICAL, but sneak in unsupported environment/latency category qualifiers
     sneaky_body = letter["body"].replace(
-        "Reduced response latency from 420ms to 180ms in local test runs.",
-        "Reduced p99 ttfb latency from 420ms to 180ms in production at enterprise scale.",
+        "reduced response latency from 420ms to 180ms in local test runs.",
+        "reduced p99 ttfb latency from 420ms to 180ms in production at enterprise scale.",
     )
     edited = client.patch(f"/api/letters/{letter_id}", json={"body": sneaky_body}).json()
     assert edited["email_readiness_status"] == "draft_only"
@@ -614,22 +614,134 @@ def test_candidate_only_test_send_safety_mock_transport_and_export(m3_env) -> No
     assert "coffee_chat_scheduled" in event_types
 
 
-def test_sarvam_source_precision_and_listed_hiring_roles(m3_env) -> None:
-    client, _, _, _ = m3_env
+def test_sarvam_source_precision_recalculated_ranking_and_natural_prose(m3_env) -> None:
+    client, _, _, fixture_ids = m3_env
+    cand_a_id = fixture_ids[0]
+
     startups = client.get("/api/startups").json()
     sarvam = next(s for s in startups if s["slug"] == "sarvam-ai")
     assert sarvam["careers_url"] == "https://www.sarvam.ai/careers"
-    assert sarvam["hiring_source_url"] == "https://jobs.ashbyhq.com/sarvam"
+    assert sarvam["hiring_source_url"] == "https://jobs.ashbyhq.com/sarvam/f46a00ea-a25b-478d-92b9-7a2deb129f5b"
+    assert sarvam["hiring_captured_at"] == "2026-12-06"
     assert sarvam["is_explicitly_hiring"] is True
-    assert len(sarvam["listed_hiring_roles"]) >= 4
-
-    token_sig = next(
-        s for s in sarvam["signals"] if "Token Factory" in s["title"]
+    assert sarvam["listed_hiring_roles"] == ["Backend Engineer - API Team (Bengaluru)"]
+    assert sarvam["hiring_role_records"][0]["source_url"] == (
+        "https://jobs.ashbyhq.com/sarvam/f46a00ea-a25b-478d-92b9-7a2deb129f5b"
     )
+    assert sarvam["hiring_role_records"][0]["captured_at"] == "2026-12-06"
+
+    for founder in sarvam["founders"]:
+        assert founder["source_url"] == "https://www.sarvam.ai/about-us"
+
+    token_sig = next(s for s in sarvam["signals"] if "Token Factory" in s["title"])
     assert token_sig["source_url"] == "https://www.sarvam.ai/blogs/sarvam-token-factory"
-    assert token_sig["source_published_at"] == "2026-11-16"
+    assert token_sig["source_published_at"] == "2026-11-07"
 
     hiring_sig = next(s for s in sarvam["signals"] if s["is_hiring_signal"])
-    assert hiring_sig["source_url"] == "https://jobs.ashbyhq.com/sarvam"
+    assert hiring_sig["source_url"] == "https://jobs.ashbyhq.com/sarvam/f46a00ea-a25b-478d-92b9-7a2deb129f5b"
     assert hiring_sig["captured_at"] == "2026-12-06"
     assert hiring_sig["source_published_at"] is None
+
+    # Verify recalculated Why Now & Overall Rank for 2026-11-07 relative to 2026-12-05 (28 days old)
+    matches = client.post(
+        f"/api/candidates/{cand_a_id}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    ).json()
+    sarvam_match = next(m for m in matches if m["startup"]["slug"] == "sarvam-ai")
+    expected_why_now = round(100.0 * (2.0 ** (-28.0 / 45.0)), 2)
+    assert sarvam_match["why_now_score"] == pytest.approx(expected_why_now, abs=0.01)
+    assert sarvam_match["overall_rank_score"] == pytest.approx(
+        round(0.30 * sarvam_match["why_them_score"] + 0.45 * sarvam_match["why_me_score"] + 0.25 * expected_why_now, 2),
+        abs=0.01,
+    )
+
+    # Verify generated email bindings & natural language (no raw slug lists)
+    letter = client.post(f"/api/theses/{sarvam_match['thesis_id']}/letters").json()
+    assert "ai-infrastructure-speech" not in letter["body"]
+    assert "2026-11-07" in letter["body"]
+    assert letter["flagged_claims"] == []
+    bindings_by_id = {b["claim_id"]: b for b in letter["claim_bindings"]}
+    assert bindings_by_id["C1"]["bound_snapshot"]["source_url"] == "https://www.sarvam.ai/blogs/sarvam-token-factory"
+    assert bindings_by_id["C1"]["bound_snapshot"]["source_published_at"] == "2026-11-07"
+    assert bindings_by_id["C2"]["bound_snapshot"]["source_url"] == "https://www.sarvam.ai/about-us"
+    assert bindings_by_id["C4"]["bound_snapshot"]["hiring_source_url"] == (
+        "https://jobs.ashbyhq.com/sarvam/f46a00ea-a25b-478d-92b9-7a2deb129f5b"
+    )
+    assert bindings_by_id["C4"]["bound_snapshot"]["hiring_captured_at"] == "2026-12-06"
+
+
+def test_otp_hashing_expiry_one_time_use_and_rate_limiting(m3_env) -> None:
+    client, app, SessionTesting, fixture_ids = m3_env
+    cand_a_id = fixture_ids[0]
+
+    mock_transport = FakeAcceptedTransport()
+    app.dependency_overrides[get_default_email_transport] = lambda: mock_transport
+
+    # 1. Request OTP: stored hashed in DB, plaintext NOT in DB or API response
+    req1 = client.post(f"/api/candidates/{cand_a_id}/test-email/request-verification")
+    assert req1.status_code == 200
+    body1 = mock_transport.sent_messages[-1]["body"]
+    code1 = body1.split("verification code is: ")[1].splitlines()[0].strip()
+    assert code1 not in req1.text
+
+    with SessionTesting() as db:
+        prof = db.get(CandidateProfile, cand_a_id)
+        assert prof.test_email_verification_hash is not None
+        assert "$" in prof.test_email_verification_hash
+        assert code1 not in prof.test_email_verification_hash
+        # Force expiry into the past to verify deterministic expiry check
+        prof.test_email_verification_expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+
+    expired_resp = client.post(
+        f"/api/candidates/{cand_a_id}/test-email/confirm",
+        json={"verification_code": code1},
+    )
+    assert expired_resp.status_code == 400
+    assert "expired" in expired_resp.json()["detail"].lower()
+
+    # 2. Request second OTP and confirm once -> one-time use blocks replay
+    req2 = client.post(f"/api/candidates/{cand_a_id}/test-email/request-verification")
+    assert req2.status_code == 200
+    code2 = mock_transport.sent_messages[-1]["body"].split("verification code is: ")[1].splitlines()[0].strip()
+
+    ok_resp = client.post(
+        f"/api/candidates/{cand_a_id}/test-email/confirm",
+        json={"verification_code": code2},
+    )
+    assert ok_resp.status_code == 200
+    assert ok_resp.json()["test_email_verified"] is True
+
+    replay_resp = client.post(
+        f"/api/candidates/{cand_a_id}/test-email/confirm",
+        json={"verification_code": code2},
+    )
+    assert replay_resp.status_code == 400
+
+    # 3. Request third OTP and exceed max verify attempts (5) -> 429 & invalidates code
+    req3 = client.post(f"/api/candidates/{cand_a_id}/test-email/request-verification")
+    assert req3.status_code == 200
+    code3 = mock_transport.sent_messages[-1]["body"].split("verification code is: ")[1].splitlines()[0].strip()
+
+    for _ in range(4):
+        bad = client.post(
+            f"/api/candidates/{cand_a_id}/test-email/confirm",
+            json={"verification_code": "BAD00000"},
+        )
+        assert bad.status_code == 400
+    fifth_bad = client.post(
+        f"/api/candidates/{cand_a_id}/test-email/confirm",
+        json={"verification_code": "BAD00000"},
+    )
+    assert fifth_bad.status_code == 429
+
+    # Even the real code3 is now invalidated after lockout
+    after_lockout = client.post(
+        f"/api/candidates/{cand_a_id}/test-email/confirm",
+        json={"verification_code": code3},
+    )
+    assert after_lockout.status_code == 400
+
+    # 4. 4th OTP request within the 15-min window hits request rate limit (429)
+    req4 = client.post(f"/api/candidates/{cand_a_id}/test-email/request-verification")
+    assert req4.status_code == 429

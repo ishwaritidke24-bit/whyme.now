@@ -84,7 +84,9 @@ class StartupSummarySchema(BaseModel):
     problem_tags: list[str]
     is_explicitly_hiring: bool
     hiring_source_url: Optional[str]
+    hiring_captured_at: Optional[date]
     listed_hiring_roles: list[str]
+    hiring_role_records: list[dict[str, Any]]
     source_urls: list[str]
     evidence_status: str
     review_status: str

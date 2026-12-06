@@ -15,20 +15,25 @@
       "tech_stack_tags": ["python", "pytorch", "inference", "llm", "tts", "voice", "gpu", "backend", "api"],
       "problem_tags": ["indic-llm", "voice-ai", "sovereign-ai", "inference-latency", "evaluations"],
       "is_explicitly_hiring": true,
-      "hiring_source_url": "https://jobs.ashbyhq.com/sarvam",
+      "hiring_source_url": "https://jobs.ashbyhq.com/sarvam/f46a00ea-a25b-478d-92b9-7a2deb129f5b",
+      "hiring_captured_at": "2026-12-06",
       "listed_hiring_roles": [
-        "Backend Engineer - API Team (Bengaluru)",
-        "Software Engineer - Model API Platform (Bengaluru)",
-        "Platform Engineer - AI Infrastructure (Bengaluru, Chennai)",
-        "Performance Engineer, Inference (Bengaluru, Chennai)",
-        "Infrastructure SRE - HPC (Bengaluru, Chennai)",
-        "Data Scientist - Evaluations, Chanakya (Bengaluru)"
+        "Backend Engineer - API Team (Bengaluru)"
+      ],
+      "hiring_role_records": [
+        {
+          "title": "Backend Engineer - API Team",
+          "location": "Bengaluru",
+          "source_url": "https://jobs.ashbyhq.com/sarvam/f46a00ea-a25b-478d-92b9-7a2deb129f5b",
+          "captured_at": "2026-12-06"
+        }
       ],
       "source_urls": [
         "https://www.sarvam.ai",
+        "https://www.sarvam.ai/about-us",
         "https://www.sarvam.ai/blogs/sarvam-token-factory",
         "https://www.sarvam.ai/careers",
-        "https://jobs.ashbyhq.com/sarvam"
+        "https://jobs.ashbyhq.com/sarvam/f46a00ea-a25b-478d-92b9-7a2deb129f5b"
       ],
       "evidence_status": "source_reviewed",
       "review_status": "source_reviewed",
@@ -41,8 +46,8 @@
           "role": "Co-Founder",
           "bio_summary": "Co-founder of Sarvam AI; formerly chief AI evangelist at EkStep and digital public infrastructure architect in India.",
           "background_tags": ["ai4bharat", "digital-public-infra", "indic-ai", "enterprise-ai"],
-          "source_url": "https://www.sarvam.ai/blog",
-          "captured_at": "2026-12-05",
+          "source_url": "https://www.sarvam.ai/about-us",
+          "captured_at": "2026-12-06",
           "evidence_status": "source_reviewed",
           "review_status": "source_reviewed",
           "email": null,
@@ -57,8 +62,8 @@
           "role": "Co-Founder",
           "bio_summary": "Co-founder of Sarvam AI and co-founder of AI4Bharat; previously faculty at IIT Madras and researcher at IBM/Microsoft.",
           "background_tags": ["ai4bharat", "iit-madras", "systems-ml", "indic-nlp"],
-          "source_url": "https://www.sarvam.ai/blog",
-          "captured_at": "2026-12-05",
+          "source_url": "https://www.sarvam.ai/about-us",
+          "captured_at": "2026-12-06",
           "evidence_status": "source_reviewed",
           "review_status": "source_reviewed",
           "email": null,
@@ -75,7 +80,7 @@
           "summary": "Launched an OpenAI-compatible inference stack serving Sarvam 105B and open-weight models on India-hosted GPU clusters.",
           "signal_tags": ["inference", "llm", "gpu", "api", "python"],
           "source_url": "https://www.sarvam.ai/blogs/sarvam-token-factory",
-          "source_published_at": "2026-11-16",
+          "source_published_at": "2026-11-07",
           "captured_at": "2026-12-06",
           "confidence": "high",
           "review_status": "source_reviewed",
@@ -95,10 +100,10 @@
         },
         {
           "signal_type": "hiring",
-          "title": "Listed Engineering & Infrastructure Roles on Sarvam Careers / Ashby",
-          "summary": "Listed roles captured from Sarvam's Ashby board: Backend Engineer - API Team, Software Engineer - Model API Platform, Platform Engineer - AI Infrastructure, Performance Engineer (Inference), Infrastructure SRE - HPC, and Data Scientist - Evaluations (Chanakya).",
-          "signal_tags": ["backend", "api", "infrastructure", "evaluations", "inference"],
-          "source_url": "https://jobs.ashbyhq.com/sarvam",
+          "title": "Listed Role: Backend Engineer - API Team (Bengaluru)",
+          "summary": "Role-specific Ashby listing for Backend Engineer - API Team in Bengaluru focused on Python/FastAPI APIs for LLMs, ASR, TTS, and Vision models.",
+          "signal_tags": ["backend", "api", "python", "fastapi", "llm"],
+          "source_url": "https://jobs.ashbyhq.com/sarvam/f46a00ea-a25b-478d-92b9-7a2deb129f5b",
           "source_published_at": null,
           "captured_at": "2026-12-06",
           "confidence": "high",

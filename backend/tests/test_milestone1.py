@@ -142,7 +142,9 @@ def test_validator_blocks_inferring_hiring_from_funding_or_launch() -> None:
     bad_generic_careers = deepcopy(raw)
     bad_generic_careers["startups"][2]["is_explicitly_hiring"] = True
     bad_generic_careers["startups"][2]["hiring_source_url"] = "https://smallest.ai/careers"
+    bad_generic_careers["startups"][2]["hiring_captured_at"] = "2026-12-06"
     bad_generic_careers["startups"][2]["listed_hiring_roles"] = []
+    bad_generic_careers["startups"][2]["hiring_role_records"] = []
     with pytest.raises(ValidationError, match="listed_hiring_roles"):
         validate_curated_dataset_dict(bad_generic_careers)
 

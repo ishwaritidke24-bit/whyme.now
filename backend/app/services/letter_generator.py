@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 from sqlalchemy import select
@@ -15,6 +16,50 @@ from app.models import (
 )
 
 
+DISPLAY_TECH_NAMES: dict[str, str] = {
+    "python": "Python",
+    "fastapi": "FastAPI",
+    "vllm": "vLLM",
+    "pytorch": "PyTorch",
+    "tensorflow": "TensorFlow",
+    "typescript": "TypeScript",
+    "javascript": "JavaScript",
+    "postgresql": "PostgreSQL",
+    "clickhouse": "ClickHouse",
+    "opentelemetry": "OpenTelemetry",
+    "graphql": "GraphQL",
+    "rest": "REST",
+    "api": "API",
+    "llm": "LLM",
+    "tts": "TTS",
+    "gpu": "GPU",
+    "mlops": "MLOps",
+    "mcp": "MCP",
+    "react": "React",
+    "vue": "Vue",
+    "rails": "Rails",
+    "ruby": "Ruby",
+    "go": "Go",
+    "rust": "Rust",
+    "redis": "Redis",
+    "docker": "Docker",
+    "kubernetes": "Kubernetes",
+    "playwright": "Playwright",
+}
+
+READABLE_SLUG_MAP: dict[str, str] = {
+    "ai-infrastructure": "AI infrastructure",
+    "developer-tools": "developer tools",
+    "open-source": "open-source software",
+    "distributed-systems": "distributed systems",
+    "frontend-product": "product frontend engineering",
+    "voice-ai": "voice AI",
+    "speech-ai": "speech AI",
+    "sovereign-ai": "sovereign AI",
+    "fintech": "fintech infrastructure",
+}
+
+
 def recommend_channel(startup: Startup, founder: Founder) -> str:
     """Choose the safest, highest-attribution public channel without fabricating emails."""
     if founder.email and founder.founder_ownership_confirmed:
@@ -29,8 +74,80 @@ def recommend_channel(startup: Startup, founder: Founder) -> str:
 
 
 def _extract_numbers(text: str) -> list[str]:
-    import re
     return sorted(set(re.findall(r"\b\d+(?:[.,]\d+)?(?:\s*(?:%|ms|s|x|k|m|b|cr|crore|lakh|gb|mb|d))?\b", text.lower())))
+
+
+def _format_tech_name(tag: str) -> str:
+    low = tag.strip().lower()
+    return DISPLAY_TECH_NAMES.get(low, tag.strip())
+
+
+def _humanize_interest_phrase(phrase: str) -> str:
+    cleaned = phrase.strip()
+    low = cleaned.lower()
+    if low in READABLE_SLUG_MAP:
+        return READABLE_SLUG_MAP[low]
+    if "-" in cleaned and " " not in cleaned:
+        words = cleaned.split("-")
+        return " ".join(w.upper() if w.lower() in {"ai", "llm", "api", "ml", "ev", "gpu"} else w for w in words)
+    return cleaned
+
+
+def _format_readable_focus(
+    candidate: CandidateProfile,
+    startup: Startup,
+    why_them_evidence: dict[str, Any],
+) -> str | None:
+    """
+    Build a natural-language description from candidate-confirmed/explicit interests,
+    avoiding raw hyphenated tag lists and avoiding duplicating startup.sector verbatim.
+    """
+    raw_phrases = (
+        list(candidate.technical_interests or [])
+        + list(candidate.target_industries or [])
+        + list(candidate.stated_interests or [])
+    )
+    if not raw_phrases and not (candidate.stated_goals or []):
+        return None
+
+    startup_corpus = (
+        f"{startup.sector} {startup.one_liner} "
+        f"{' '.join(startup.problem_tags or [])} {' '.join(startup.tech_stack_tags or [])}"
+    ).lower()
+    matched_tokens = {t.lower() for t in (why_them_evidence.get("matched_interests") or [])}
+
+    scored_phrases: list[tuple[int, int, str]] = []
+    seen_lower: set[str] = set()
+    for idx, raw in enumerate(raw_phrases):
+        human = _humanize_interest_phrase(raw)
+        low = human.lower()
+        if not low or low in seen_lower:
+            continue
+        # Skip single overly generic tokens if longer descriptive phrases exist
+        if low in {"ai", "software", "startups"} and len(raw_phrases) > 1:
+            continue
+        # Avoid repeating the exact startup sector phrase inside the same sentence
+        if low == startup.sector.lower():
+            continue
+        seen_lower.add(low)
+
+        words = set(re.findall(r"[a-z0-9]+", low))
+        overlap = sum(1 for w in words if w in startup_corpus or w in matched_tokens)
+        scored_phrases.append((overlap, -idx, human))
+
+    scored_phrases.sort(reverse=True)
+    chosen = [p[2] for p in scored_phrases[:2]]
+
+    if not chosen:
+        goals = [g.strip().rstrip(".") for g in (candidate.stated_goals or []) if g.strip()]
+        if goals:
+            return goals[0][0].lower() + goals[0][1:] if goals[0][0].isupper() and goals[0][1:2].islower() else goals[0]
+        fallback = _humanize_interest_phrase(raw_phrases[0]) if raw_phrases else startup.sector
+        return fallback
+
+    if len(chosen) == 1:
+        return chosen[0]
+    return f"{chosen[0]} and {chosen[1]}"
 
 
 def generate_grounded_letter_payload(
@@ -41,7 +158,7 @@ def generate_grounded_letter_payload(
     primary_signal: PublicSignal | None,
 ) -> dict[str, Any]:
     """
-    Deterministically build a concise 4-sentence draft where every factual sentence
+    Deterministically build a concise, natural 4-sentence draft where every factual sentence
     is explicitly bound to an underlying database record.
     Missing evidence generates an honest incomplete placeholder instead of fabricated prose.
     """
@@ -110,16 +227,12 @@ def generate_grounded_letter_payload(
         subject = f"[Incomplete draft] {startup.name} — research note for {founder.full_name}"
     sentences.append(s0)
 
-    # 2. Interest — Why Them
+    # 2. Interest — Why Them (readable prose derived from candidate-confirmed interests)
     why_them_ev = thesis.why_them_evidence or {}
-    matched_interests = list(why_them_ev.get("matched_interests") or [])
-    matched_goals = list(why_them_ev.get("matched_goal_terms") or [])
-    explicit_interests = list(candidate.target_industries or []) + list(candidate.technical_interests or [])
-    if matched_interests or matched_goals or explicit_interests:
-        focus_terms = (matched_interests or matched_goals or explicit_interests)[:3]
-        focus_str = ", ".join(focus_terms)
+    readable_focus = _format_readable_focus(candidate, startup, why_them_ev)
+    if readable_focus:
         s1 = (
-            f"I am focusing on {focus_str}, and {founder.full_name}'s work at {startup.name} "
+            f"I have been focusing on {readable_focus}, and {founder.full_name}'s work at {startup.name} "
             f"in {startup.sector} stood out to me."
         )
         bindings.append(
@@ -137,7 +250,7 @@ def generate_grounded_letter_payload(
                     "founder_name": founder.full_name,
                     "source_url": founder.source_url,
                     "allowed_numbers": _extract_numbers(s1),
-                    "allowed_tech": list(startup.tech_stack_tags or []) + focus_terms,
+                    "allowed_tech": list(startup.tech_stack_tags or []) + list(candidate.extracted_skills or []),
                     "is_explicitly_hiring": startup.is_explicitly_hiring,
                 },
             }
@@ -168,7 +281,7 @@ def generate_grounded_letter_payload(
         )
     sentences.append(s1)
 
-    # 3. Concrete proof — Why Me (must be shipped project/experience/oss, never bare skill)
+    # 3. Concrete proof — Why Me (must be shipped project/experience/oss, preserving exact wording/scope)
     proof_by_id: dict[int, CandidateProof] = {p.id: p for p in candidate.proofs}
     concrete_proof: CandidateProof | None = None
     for pid in thesis.why_me_proof_ids or []:
@@ -178,12 +291,24 @@ def generate_grounded_letter_payload(
             break
 
     if concrete_proof is not None:
-        tech_list = list(concrete_proof.tech_tags or [])[:4]
+        tech_list = [_format_tech_name(t) for t in list(concrete_proof.tech_tags or [])[:4]]
         tech_str = ", ".join(tech_list) if tech_list else "software systems"
         kind_prefix = "During" if concrete_proof.proof_type == "experience" else "In my project"
         if concrete_proof.impact_note:
             detail = concrete_proof.impact_note.rstrip(".")
-            s2 = f"{kind_prefix} {concrete_proof.title} ({tech_str}), the recorded result is: {detail}."
+            verb_prefixes = (
+                "reduced", "built", "cut", "improved", "increased", "processed",
+                "scaled", "achieved", "delivered", "shipped", "implemented", "launched",
+            )
+            detail_lower_first = (
+                detail[0].lower() + detail[1:]
+                if len(detail) > 1 and detail[0].isupper() and detail[1].islower()
+                else detail
+            )
+            if detail_lower_first.startswith(verb_prefixes):
+                s2 = f"{kind_prefix} {concrete_proof.title} ({tech_str}), I {detail_lower_first}."
+            else:
+                s2 = f"{kind_prefix} {concrete_proof.title} ({tech_str}): {detail}."
         else:
             desc_first = (
                 concrete_proof.description.splitlines()[0]
@@ -240,18 +365,26 @@ def generate_grounded_letter_payload(
         )
     sentences.append(s2)
 
-    # 4. Specific, low-pressure conversation request (never infer hiring without listed roles)
+    # 4. Specific, low-pressure conversation request (never infer hiring without role-specific source)
     if startup.is_explicitly_hiring and startup.hiring_source_url and startup.listed_hiring_roles:
         listed_role = startup.listed_hiring_roles[0]
+        role_rec = startup.hiring_role_records[0] if startup.hiring_role_records else {}
         s3 = (
             f"Since {startup.name} publicly lists {listed_role}, "
             "would you be open to a brief 15-minute chat?"
+        )
+        hiring_source_url = role_rec.get("source_url") or startup.hiring_source_url
+        hiring_captured_at = role_rec.get("captured_at") or (
+            startup.hiring_captured_at.isoformat() if startup.hiring_captured_at else None
         )
     else:
         s3 = (
             f"I am not assuming an open role at {startup.name}, and would appreciate a brief 15-minute "
             "conversation if you are open to sharing perspective."
         )
+        hiring_source_url = None
+        hiring_captured_at = None
+
     bindings.append(
         {
             "claim_id": "C4",
@@ -265,7 +398,8 @@ def generate_grounded_letter_payload(
                 "original_text": s3,
                 "startup_name": startup.name,
                 "founder_name": founder.full_name,
-                "hiring_source_url": startup.hiring_source_url,
+                "hiring_source_url": hiring_source_url,
+                "hiring_captured_at": hiring_captured_at,
                 "allowed_numbers": _extract_numbers(s3),
                 "allowed_tech": list(startup.tech_stack_tags or []),
                 "is_explicitly_hiring": startup.is_explicitly_hiring,

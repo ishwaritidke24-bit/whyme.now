@@ -1,4 +1,6 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
 from pathlib import Path
 import secrets
 from typing import Optional
@@ -206,6 +208,29 @@ def get_candidate(candidate_id: int, db: Session = Depends(get_db)) -> Candidate
     return _load_profile_or_404(db, candidate_id)
 
 
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _hash_otp(code: str, salt: str) -> str:
+    digest = hmac.new(salt.encode("utf-8"), code.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{salt}${digest}"
+
+
+def _verify_otp_hash(submitted_code: str, stored_hash: str) -> bool:
+    if "$" not in stored_hash:
+        return False
+    salt, expected_digest = stored_hash.split("$", 1)
+    actual_digest = hmac.new(salt.encode("utf-8"), submitted_code.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(actual_digest, expected_digest)
+
+
 @router.patch("/{candidate_id}/preferences", response_model=CandidateProfileResponse)
 def update_candidate_preferences(
     candidate_id: int,
@@ -223,7 +248,9 @@ def update_candidate_preferences(
             )
         if new_test_email != profile.test_email:
             profile.test_email_verified = False
-            profile.test_email_verification_code = None
+            profile.test_email_verification_hash = None
+            profile.test_email_verification_expires_at = None
+            profile.test_email_verify_attempts = 0
             profile.test_email_verified_at = None
     for field_name, value in updates.items():
         setattr(profile, field_name, value)
@@ -238,8 +265,8 @@ def request_test_email_verification(
     transport: EmailTransport = Depends(get_default_email_transport),
 ) -> TestEmailVerificationRequestResponse:
     """
-    Send an ownership verification challenge to the candidate's own test_email via SMTP.
-    Blocks founder addresses and keeps test_email_verified=False until confirmed.
+    Issue a hashed, expiring, rate-limited, one-time ownership OTP to candidate.test_email via SMTP.
+    Blocks founder addresses and never logs or exposes plaintext codes.
     """
     profile = _load_profile_or_404(db, candidate_id)
     if not profile.test_email:
@@ -253,10 +280,30 @@ def request_test_email_verification(
             detail="Founder addresses cannot be used as candidate test_email.",
         )
 
+    now = _utc_now()
+    window_start = _as_utc(profile.test_email_otp_window_start)
+    window_delta = timedelta(seconds=settings.otp_rate_limit_window_seconds)
+    if window_start is None or (now - window_start) >= window_delta:
+        profile.test_email_otp_window_start = now
+        profile.test_email_otp_requests_count = 0
+
+    if profile.test_email_otp_requests_count >= settings.otp_max_requests_per_window:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                f"OTP request rate limit exceeded (max {settings.otp_max_requests_per_window} requests "
+                f"per {settings.otp_rate_limit_window_seconds // 60} minutes)."
+            ),
+        )
+
     code = secrets.token_hex(4).upper()
+    salt = secrets.token_hex(16)
     profile.test_email_verified = False
     profile.test_email_verified_at = None
-    profile.test_email_verification_code = code
+    profile.test_email_verification_hash = _hash_otp(code, salt)
+    profile.test_email_verification_expires_at = now + timedelta(seconds=settings.otp_expiry_seconds)
+    profile.test_email_verify_attempts = 0
+    profile.test_email_otp_requests_count += 1
     db.commit()
 
     result = transport.send(
@@ -264,7 +311,7 @@ def request_test_email_verification(
         subject="WHYME.NOW Test-Email Ownership Verification",
         body=(
             f"Your WHYME.NOW candidate test-email verification code is: {code}\n"
-            "Enter this code in Identity Lab to confirm ownership before SMTP test sending."
+            f"This one-time code expires in {settings.otp_expiry_seconds // 60} minutes."
         ),
     )
     return TestEmailVerificationRequestResponse(
@@ -275,7 +322,7 @@ def request_test_email_verification(
         status="verification_accepted_by_smtp" if result.accepted_by_smtp else result.status,
         message=(
             f"Verification challenge accepted by SMTP for {profile.test_email}. "
-            "SMTP acceptance does not guarantee inbox delivery; confirm the code once received."
+            "SMTP acceptance does not guarantee inbox delivery; confirm the one-time code before expiry."
             if result.accepted_by_smtp
             else "SMTP transport is unavailable; ownership cannot be verified for live SMTP sending. "
             "Local preview and Copy/Export Draft remain available."
@@ -289,12 +336,16 @@ def confirm_test_email_ownership(
     payload: TestEmailConfirmRequest,
     db: Session = Depends(get_db),
 ) -> TestEmailConfirmResponse:
-    """Confirm ownership of candidate.test_email using the issued verification code."""
+    """Confirm ownership of candidate.test_email using the one-time expiring hashed OTP."""
     profile = _load_profile_or_404(db, candidate_id)
-    if not profile.test_email or not profile.test_email_verification_code:
+    if (
+        not profile.test_email
+        or not profile.test_email_verification_hash
+        or not profile.test_email_verification_expires_at
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No pending test-email verification challenge found for this candidate.",
+            detail="No active test-email verification challenge found for this candidate.",
         )
     if is_founder_email(db, profile.test_email):
         raise HTTPException(
@@ -302,17 +353,52 @@ def confirm_test_email_ownership(
             detail="Founder addresses cannot be verified as candidate test_email.",
         )
 
+    now = _utc_now()
+    expires_at = _as_utc(profile.test_email_verification_expires_at)
+    if expires_at is None or now > expires_at:
+        profile.test_email_verification_hash = None
+        profile.test_email_verification_expires_at = None
+        profile.test_email_verify_attempts = 0
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Verification code has expired. Request a new code.",
+        )
+
+    if profile.test_email_verify_attempts >= settings.otp_max_verify_attempts:
+        profile.test_email_verification_hash = None
+        profile.test_email_verification_expires_at = None
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Maximum OTP verification attempts exceeded. Request a new verification code.",
+        )
+
     submitted = payload.verification_code.strip().upper()
-    if not secrets.compare_digest(submitted, profile.test_email_verification_code):
+    if not _verify_otp_hash(submitted, profile.test_email_verification_hash):
+        profile.test_email_verify_attempts += 1
+        if profile.test_email_verify_attempts >= settings.otp_max_verify_attempts:
+            profile.test_email_verification_hash = None
+            profile.test_email_verification_expires_at = None
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Maximum OTP verification attempts exceeded; active code invalidated.",
+            )
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid test-email verification code.",
         )
 
+    # One-time use: clear hash and expiry immediately upon verification
     profile.test_email_verified = True
-    profile.test_email_verified_at = datetime.now(timezone.utc)
-    profile.test_email_verification_code = None
+    profile.test_email_verified_at = now
+    profile.test_email_verification_hash = None
+    profile.test_email_verification_expires_at = None
+    profile.test_email_verify_attempts = 0
     db.commit()
+    db.refresh(profile)
     db.refresh(profile)
 
     return TestEmailConfirmResponse(

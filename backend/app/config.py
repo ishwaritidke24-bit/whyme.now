@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     # Fixed reference date for reproducible deterministic scoring (ISO YYYY-MM-DD)
     fixed_reference_date: Optional[date] = date(2026, 12, 5)
 
+    # Candidate test-email OTP security controls
+    otp_expiry_seconds: int = 900  # 15 minutes
+    otp_max_requests_per_window: int = 3
+    otp_rate_limit_window_seconds: int = 900  # 15 minutes
+    otp_max_verify_attempts: int = 5
+
     # Candidate-only test email transport (never sends to founders)
     smtp_host: Optional[str] = None
     smtp_port: int = 587
