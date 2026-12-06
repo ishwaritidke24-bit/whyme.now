@@ -21,14 +21,15 @@ interface SignalFieldPlotProps {
   matches: RankedFounderMatch[];
   selectedStartupId: number | null;
   onSelectStartup: (point: PlottedStartupPoint) => void;
+  highlightedStatus?: ResearchStatus | null;
 }
 
 const WIDTH = 760;
-const HEIGHT = 430;
-const PAD_LEFT = 62;
-const PAD_RIGHT = 36;
-const PAD_TOP = 28;
-const PAD_BOTTOM = 50;
+const HEIGHT = 450;
+const PAD_LEFT = 68;
+const PAD_RIGHT = 40;
+const PAD_TOP = 32;
+const PAD_BOTTOM = 54;
 
 function toSvgX(val: number): number {
   const clamped = Math.max(0, Math.min(100, val));
@@ -79,7 +80,7 @@ export function aggregateStartupPoints(matches: RankedFounderMatch[]): PlottedSt
       y: top.contribution_potential,
       plotX: top.signal_freshness,
       plotY: top.contribution_potential,
-      labelDy: -8,
+      labelDy: -9,
       researchStatus: top.research_status,
       topMatch: top,
       allFounderMatches: sorted,
@@ -103,14 +104,14 @@ export function aggregateStartupPoints(matches: RankedFounderMatch[]): PlottedSt
   const sortedBySvgY = [...rawPoints].sort((a, b) => toSvgY(a.plotY) - toSvgY(b.plotY));
   const placedLabels: Array<{ x: number; y: number }> = [];
   for (const pt of sortedBySvgY) {
-    const px = toSvgX(pt.plotX) + 11;
+    const px = toSvgX(pt.plotX) + 12;
     const baseY = toSvgY(pt.plotY);
-    const candidates = [-8, 14, -20, 24];
-    let chosenDy = -8;
+    const candidates = [-9, 15, -21, 25];
+    let chosenDy = -9;
     for (const dy of candidates) {
       const ly = baseY + dy;
       const collides = placedLabels.some(
-        (prev) => Math.abs(prev.x - px) < 78 && Math.abs(prev.y - ly) < 14,
+        (prev) => Math.abs(prev.x - px) < 82 && Math.abs(prev.y - ly) < 14,
       );
       if (!collides) {
         chosenDy = dy;
@@ -124,40 +125,86 @@ export function aggregateStartupPoints(matches: RankedFounderMatch[]): PlottedSt
   return rawPoints;
 }
 
+function describeOpportunityPosition(pt: PlottedStartupPoint): string {
+  if (pt.x >= 50 && pt.y >= 50) {
+    return 'High priority: strong alignment with timely public news.';
+  }
+  if (pt.x < 50 && pt.y >= 50) {
+    return 'Strong fit, though latest dated update is older or missing.';
+  }
+  if (pt.x >= 50 && pt.y < 50) {
+    return 'Recent public momentum, with lighter overlap to your current profile.';
+  }
+  return 'Early exploratory match — lighter stack overlap or older signal.';
+}
+
 export function SignalFieldPlot({
   matches,
   selectedStartupId,
   onSelectStartup,
+  highlightedStatus = null,
 }: SignalFieldPlotProps) {
   const [hovered, setHovered] = useState<PlottedStartupPoint | null>(null);
+  const [legendFocus, setLegendFocus] = useState<ResearchStatus | null>(null);
   const points = useMemo(() => aggregateStartupPoints(matches), [matches]);
   const activeInspect =
     hovered ?? points.find((p) => p.startupId === selectedStartupId) ?? points[0] ?? null;
 
+  const activeDimFilter = legendFocus ?? highlightedStatus;
   const ticks = [0, 25, 50, 75, 100];
+  const midX = toSvgX(50);
+  const midY = toSvgY(50);
 
   return (
     <div className="border border-rule bg-paper p-5 sm:p-6">
-      {/* Clean Legend */}
+      {/* Interactive Status Legend (hover or click to isolate visually) */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3 text-xs text-graphite">
-        <div className="flex flex-wrap items-center gap-5">
-          <span className="inline-flex items-center gap-2 text-ink">
-            <span className="inline-block h-3 w-3 rounded-full border border-ink bg-evidence" />
-            Strong match &amp; timely signal
-          </span>
-          <span className="inline-flex items-center gap-2 text-ink">
-            <span className="inline-block h-3 w-3 rounded-full border-2 border-ochre bg-paper" />
-            Needs proof or dated update
-          </span>
-          <span className="inline-flex items-center gap-2 text-ink">
-            <span className="inline-block h-3 w-3 rounded-full border-2 border-dashed border-vermilion bg-paper" />
-            Older company signal
-          </span>
+        <div className="flex flex-wrap items-center gap-3">
+          {(
+            [
+              {
+                status: 'thesis_supported' as ResearchStatus,
+                label: 'Best fit & timely news',
+                dot: 'border border-ink bg-evidence',
+              },
+              {
+                status: 'incomplete_evidence' as ResearchStatus,
+                label: 'Needs stronger proof / date',
+                dot: 'border-2 border-ochre bg-paper',
+              },
+              {
+                status: 'signal_stale_warning' as ResearchStatus,
+                label: 'Older company signal',
+                dot: 'border-2 border-dashed border-vermilion bg-paper',
+              },
+            ] as const
+          ).map((item) => {
+            const isActive = legendFocus === item.status;
+            return (
+              <button
+                key={item.status}
+                type="button"
+                onClick={() =>
+                  setLegendFocus((cur) => (cur === item.status ? null : item.status))
+                }
+                className={`inline-flex items-center gap-2 border px-2.5 py-1 transition-colors ${
+                  isActive
+                    ? 'border-ink bg-cardstock text-ink font-medium'
+                    : 'border-transparent text-ink hover:border-rule hover:bg-cardstock/50'
+                }`}
+              >
+                <span className={`inline-block h-3 w-3 rounded-full ${item.dot}`} />
+                {item.label}
+              </button>
+            );
+          })}
         </div>
-        <span className="text-xs text-graphite">Click any company to inspect founders</span>
+        <span className="text-xs text-graphite">
+          Hover any circle to preview · Click to inspect founders
+        </span>
       </div>
 
-      {/* Interactive SVG Canvas */}
+      {/* Interactive SVG Canvas with Live Hover Tooltip */}
       <div className="relative overflow-x-auto">
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
@@ -165,6 +212,24 @@ export function SignalFieldPlot({
           aria-label="Signal Field: How well you could contribute vs How fresh the company's public signals are"
           className="h-auto w-full min-w-[540px] select-none bg-[#FBF9F4]"
         >
+          {/* Priority Top-Right Quadrant Soft Highlight */}
+          <rect
+            x={midX}
+            y={PAD_TOP}
+            width={WIDTH - PAD_RIGHT - midX}
+            height={midY - PAD_TOP}
+            fill="#265947"
+            fillOpacity={0.055}
+          />
+          <rect
+            x={PAD_LEFT}
+            y={PAD_TOP}
+            width={midX - PAD_LEFT}
+            height={midY - PAD_TOP}
+            fill="#9E6316"
+            fillOpacity={0.025}
+          />
+
           {/* Subtle grid lines */}
           {ticks.map((tick) => {
             const x = toSvgX(tick);
@@ -176,7 +241,8 @@ export function SignalFieldPlot({
                   y1={PAD_TOP}
                   x2={x}
                   y2={HEIGHT - PAD_BOTTOM}
-                  stroke={tick === 50 ? '#C7C0B2' : '#EAE5DA'}
+                  stroke={tick === 50 ? '#B7B0A1' : '#EAE5DA'}
+                  strokeWidth={tick === 50 ? 1.15 : 1}
                   strokeDasharray={tick === 50 ? '4,4' : undefined}
                 />
                 <line
@@ -184,45 +250,46 @@ export function SignalFieldPlot({
                   y1={y}
                   x2={WIDTH - PAD_RIGHT}
                   y2={y}
-                  stroke={tick === 50 ? '#C7C0B2' : '#EAE5DA'}
+                  stroke={tick === 50 ? '#B7B0A1' : '#EAE5DA'}
+                  strokeWidth={tick === 50 ? 1.15 : 1}
                   strokeDasharray={tick === 50 ? '4,4' : undefined}
                 />
               </g>
             );
           })}
 
-          {/* Calm Human Quadrant Labels */}
+          {/* Clear Quadrant Guidance */}
           <text
-            x={WIDTH - PAD_RIGHT - 8}
-            y={PAD_TOP + 16}
+            x={WIDTH - PAD_RIGHT - 10}
+            y={PAD_TOP + 18}
             textAnchor="end"
-            className="fill-evidence font-sans text-xs font-medium"
+            className="fill-evidence font-sans text-xs font-semibold"
           >
-            Best fit · timely signal
+            PRIORITY · Great fit + fresh news
           </text>
           <text
-            x={PAD_LEFT + 8}
-            y={PAD_TOP + 16}
+            x={PAD_LEFT + 10}
+            y={PAD_TOP + 18}
             textAnchor="start"
-            className="fill-graphite font-sans text-xs"
+            className="fill-ochre font-sans text-xs font-medium"
           >
             Strong fit · older update
           </text>
           <text
-            x={PAD_LEFT + 8}
+            x={PAD_LEFT + 10}
             y={HEIGHT - PAD_BOTTOM - 10}
             textAnchor="start"
             className="fill-graphite/80 font-sans text-xs"
           >
-            Lower overlap
+            Lighter fit · older update
           </text>
           <text
-            x={WIDTH - PAD_RIGHT - 8}
+            x={WIDTH - PAD_RIGHT - 10}
             y={HEIGHT - PAD_BOTTOM - 10}
             textAnchor="end"
-            className="fill-graphite/80 font-sans text-xs"
+            className="fill-graphite font-sans text-xs"
           >
-            Fresh news · lighter overlap
+            Timely news · lighter fit
           </text>
 
           {/* Axes */}
@@ -268,19 +335,19 @@ export function SignalFieldPlot({
           {/* Plain Human Axis Labels */}
           <text
             x={(PAD_LEFT + WIDTH - PAD_RIGHT) / 2}
-            y={HEIGHT - 10}
+            y={HEIGHT - 12}
             textAnchor="middle"
-            className="fill-ink font-sans text-xs font-medium"
+            className="fill-ink font-sans text-xs font-semibold"
           >
             How fresh the company&apos;s public signals are →
           </text>
 
           <text
-            x={18}
+            x={20}
             y={(PAD_TOP + HEIGHT - PAD_BOTTOM) / 2}
             textAnchor="middle"
-            transform={`rotate(-90 18 ${(PAD_TOP + HEIGHT - PAD_BOTTOM) / 2})`}
-            className="fill-ink font-sans text-xs font-medium"
+            transform={`rotate(-90 20 ${(PAD_TOP + HEIGHT - PAD_BOTTOM) / 2})`}
+            className="fill-ink font-sans text-xs font-semibold"
           >
             How well you could contribute →
           </text>
@@ -292,6 +359,12 @@ export function SignalFieldPlot({
             const isSelected = pt.startupId === selectedStartupId;
             const isHovered = hovered?.startupId === pt.startupId;
             const style = statusStyle(pt.researchStatus);
+            const isDimmed =
+              activeDimFilter !== null &&
+              pt.researchStatus !== activeDimFilter &&
+              !isSelected &&
+              !isHovered;
+            const radius = isHovered || isSelected ? 10 : Math.max(6.5, Math.min(9.5, 5.5 + pt.topMatch.overall_rank_score / 20));
 
             return (
               <g
@@ -300,6 +373,7 @@ export function SignalFieldPlot({
                 tabIndex={0}
                 aria-label={`${pt.startupName}: Contribution score ${pt.y}, Signal freshness ${pt.x}`}
                 className="cursor-pointer focus:outline-none"
+                style={{ opacity: isDimmed ? 0.28 : 1, transition: 'opacity 160ms ease' }}
                 onMouseEnter={() => setHovered(pt)}
                 onMouseLeave={() => setHovered((cur) => (cur?.startupId === pt.startupId ? null : cur))}
                 onFocus={() => setHovered(pt)}
@@ -316,23 +390,24 @@ export function SignalFieldPlot({
                   <circle
                     cx={cx}
                     cy={cy}
-                    r={14}
-                    fill="none"
+                    r={15}
+                    fill="#B83A2D"
+                    fillOpacity={0.08}
                     stroke="#B83A2D"
-                    strokeWidth={1.5}
+                    strokeWidth={1.75}
                   />
                 )}
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={isHovered || isSelected ? 9 : 7.5}
+                  r={radius}
                   fill={style.fill}
                   stroke={isSelected ? '#B83A2D' : style.stroke}
                   strokeWidth={isSelected ? 2.5 : 1.75}
                   strokeDasharray={style.dash}
                 />
                 <text
-                  x={cx + 11}
+                  x={cx + 12}
                   y={cy + pt.labelDy}
                   className={`font-sans text-xs ${
                     isSelected || isHovered ? 'fill-vermilion font-semibold' : 'fill-ink font-medium'
@@ -344,9 +419,39 @@ export function SignalFieldPlot({
             );
           })}
         </svg>
+
+        {/* Live Floating Tooltip when hovering a dot */}
+        {hovered && (
+          <div
+            role="status"
+            style={{
+              left: `${Math.min(72, Math.max(4, (toSvgX(hovered.plotX) / WIDTH) * 100))}%`,
+              top: `${Math.min(68, Math.max(8, (toSvgY(hovered.plotY) / HEIGHT) * 100 + 4))}%`,
+            }}
+            className="pointer-events-none absolute z-20 w-64 border border-ink bg-paper p-3 shadow-md"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="font-serif text-base font-semibold text-ink">
+                {hovered.startupName}
+              </span>
+              <span className="font-mono text-xs font-semibold text-vermilion">
+                {hovered.topMatch.overall_rank_score.toFixed(1)}
+              </span>
+            </div>
+            <div className="text-xs text-graphite">
+              {hovered.topMatch.founder.full_name} · {hovered.stage}
+            </div>
+            <p className="mt-1.5 text-xs leading-snug text-ink/90 line-clamp-2">
+              {hovered.topMatch.why_now_summary}
+            </p>
+            <div className="mt-1.5 font-mono text-[11px] text-vermilion">
+              Click to pin details →
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Live Hover / Focus Summary Strip */}
+      {/* Live Summary & Interpretation Bar */}
       {activeInspect && (
         <div className="mt-4 flex flex-col justify-between gap-2 border-t border-rule pt-3 sm:flex-row sm:items-center">
           <div>
@@ -354,10 +459,10 @@ export function SignalFieldPlot({
               {activeInspect.startupName}
             </span>
             <span className="ml-2 text-sm text-graphite">
-              {activeInspect.sector} · {activeInspect.stage} · {activeInspect.city}
+              {describeOpportunityPosition(activeInspect)}
             </span>
           </div>
-          <div className="flex flex-wrap gap-4 font-mono text-xs text-ink">
+          <div className="flex shrink-0 flex-wrap gap-4 font-mono text-xs text-ink">
             <span>Contribution {activeInspect.y.toFixed(1)}</span>
             <span>Freshness {activeInspect.x.toFixed(1)}</span>
             <span className="font-semibold text-vermilion">
