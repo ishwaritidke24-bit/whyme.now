@@ -7,6 +7,7 @@ import { LetterRoomPage } from './features/letters/LetterRoomPage';
 import { LettersIndexPage } from './features/letters/LettersIndexPage';
 import { RelationshipLogPage } from './features/relationships/RelationshipLogPage';
 import { SignalFieldPage } from './features/signal-field/SignalFieldPage';
+import { WelcomePage } from './features/welcome/WelcomePage';
 import { WorkspaceProvider } from './hooks/useWorkspace';
 import { WorkspaceLayout } from './layouts/WorkspaceLayout';
 
@@ -14,7 +15,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<WorkspaceLayout />}>
-        <Route path="/" element={<Navigate to="/field" replace />} />
+        <Route path="/" element={<WelcomePage />} />
         <Route path="/identity" element={<IdentityLabPage />} />
         <Route path="/field" element={<SignalFieldPage />} />
         <Route path="/founders" element={<FounderMatchesPage />} />
@@ -23,7 +24,7 @@ export function AppRoutes() {
         <Route path="/letters" element={<LettersIndexPage />} />
         <Route path="/letters/:id" element={<LetterRoomPage />} />
         <Route path="/log" element={<RelationshipLogPage />} />
-        <Route path="*" element={<Navigate to="/field" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
   );

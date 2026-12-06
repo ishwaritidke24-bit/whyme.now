@@ -14,17 +14,21 @@ WHYME.NOW is an evidence-first founder discovery and opportunity intelligence wo
 
 ## Screenshots
 
-| Identity Lab (`/identity`) | Signal Field (`/field`) |
+| Welcome & Onboarding (`/`) | Identity Lab (`/identity`) |
 | --- | --- |
-| ![Identity Lab](docs/screenshots/01_identity_lab.png) | ![Signal Field](docs/screenshots/02_signal_field.png) |
+| ![Welcome Page](docs/screenshots/00_welcome.png) | ![Identity Lab](docs/screenshots/01_identity_lab.png) |
 
-| Ranked Founder Matches (`/founders`) | Founder Dossier (`/founders/:id`) |
+| Signal Field (`/field`) | Ranked Founder Matches (`/founders`) |
 | --- | --- |
-| ![Ranked Founder Matches](docs/screenshots/03_founder_matches.png) | ![Founder Dossier](docs/screenshots/04_founder_dossier.png) |
+| ![Signal Field](docs/screenshots/02_signal_field.png) | ![Ranked Founder Matches](docs/screenshots/03_founder_matches.png) |
 
-| Letter Room & Claim Audit (`/letters/:id`) | Relationship Log (`/log`) |
+| Founder Dossier (`/founders/:id`) | Letter Room & Claim Audit (`/letters/:id`) |
 | --- | --- |
-| ![Letter Room](docs/screenshots/05_letter_room_audit.png) | ![Relationship Log](docs/screenshots/06_relationship_log.png) |
+| ![Founder Dossier](docs/screenshots/04_founder_dossier.png) | ![Letter Room](docs/screenshots/05_letter_room_audit.png) |
+
+| Relationship Log (`/log`) | |
+| --- | --- |
+| ![Relationship Log](docs/screenshots/06_relationship_log.png) | |
 
 ---
 

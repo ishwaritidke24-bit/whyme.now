@@ -9,7 +9,7 @@ export interface PlottedStartupPoint {
   city: string;
   x: number; // Signal Freshness (Why Now) 0..100
   y: number; // Contribution Potential (Why Them + Why Me) 0..100
-  plotX: number; // Slightly jittered if overlapping identical coordinates
+  plotX: number;
   plotY: number;
   labelDy: number;
   researchStatus: ResearchStatus;
@@ -25,10 +25,10 @@ interface SignalFieldPlotProps {
 
 const WIDTH = 760;
 const HEIGHT = 430;
-const PAD_LEFT = 58;
-const PAD_RIGHT = 28;
-const PAD_TOP = 26;
-const PAD_BOTTOM = 46;
+const PAD_LEFT = 62;
+const PAD_RIGHT = 36;
+const PAD_TOP = 28;
+const PAD_BOTTOM = 50;
 
 function toSvgX(val: number): number {
   const clamped = Math.max(0, Math.min(100, val));
@@ -79,38 +79,38 @@ export function aggregateStartupPoints(matches: RankedFounderMatch[]): PlottedSt
       y: top.contribution_potential,
       plotX: top.signal_freshness,
       plotY: top.contribution_potential,
-      labelDy: -7,
+      labelDy: -8,
       researchStatus: top.research_status,
       topMatch: top,
       allFounderMatches: sorted,
     });
   }
 
-  // Deterministic micro-offset only when multiple startups share identical (x, y) coords
+  // Deterministic micro-offset only when multiple startups share identical coordinates
   const bucketCounts = new Map<string, number>();
   for (const pt of rawPoints) {
     const key = `${Math.round(pt.x)}:${Math.round(pt.y)}`;
     const seen = bucketCounts.get(key) ?? 0;
     if (seen > 0) {
-      const angle = (seen * 1.9);
+      const angle = seen * 1.9;
       pt.plotX = Math.max(0, Math.min(100, pt.x + Math.cos(angle) * 2.2));
       pt.plotY = Math.max(0, Math.min(100, pt.y + Math.sin(angle) * 2.2));
     }
     bucketCounts.set(key, seen + 1);
   }
 
-  // Deterministic label vertical placement to avoid adjacent SVG label collisions
+  // Deterministic label placement to prevent adjacent labels from colliding
   const sortedBySvgY = [...rawPoints].sort((a, b) => toSvgY(a.plotY) - toSvgY(b.plotY));
   const placedLabels: Array<{ x: number; y: number }> = [];
   for (const pt of sortedBySvgY) {
-    const px = toSvgX(pt.plotX) + 10;
+    const px = toSvgX(pt.plotX) + 11;
     const baseY = toSvgY(pt.plotY);
-    const candidates = [-7, 13, -18, 22];
-    let chosenDy = -7;
+    const candidates = [-8, 14, -20, 24];
+    let chosenDy = -8;
     for (const dy of candidates) {
       const ly = baseY + dy;
       const collides = placedLabels.some(
-        (prev) => Math.abs(prev.x - px) < 72 && Math.abs(prev.y - ly) < 13,
+        (prev) => Math.abs(prev.x - px) < 78 && Math.abs(prev.y - ly) < 14,
       );
       if (!collides) {
         chosenDy = dy;
@@ -131,149 +131,158 @@ export function SignalFieldPlot({
 }: SignalFieldPlotProps) {
   const [hovered, setHovered] = useState<PlottedStartupPoint | null>(null);
   const points = useMemo(() => aggregateStartupPoints(matches), [matches]);
+  const activeInspect =
+    hovered ?? points.find((p) => p.startupId === selectedStartupId) ?? points[0] ?? null;
 
-  const midX = toSvgX(50);
-  const midY = toSvgY(50);
+  const ticks = [0, 25, 50, 75, 100];
 
   return (
-    <div className="relative border border-rule bg-paper p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-serif text-xl font-medium">
-            Signal Field — Contribution Potential vs. Signal Freshness
-          </h2>
-          <p className="text-xs text-graphite">
-            Real backend scores plotted per startup. Hover or tab to inspect; click to open thesis
-            preview.
-          </p>
-        </div>
-
-        {/* Legend */}
-        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-graphite">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full border border-ink bg-evidence" />
-            Thesis Supported
+    <div className="border border-rule bg-paper p-5 sm:p-6">
+      {/* Clean Legend */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3 text-xs text-graphite">
+        <div className="flex flex-wrap items-center gap-5">
+          <span className="inline-flex items-center gap-2 text-ink">
+            <span className="inline-block h-3 w-3 rounded-full border border-ink bg-evidence" />
+            Strong match &amp; timely signal
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full border-2 border-ochre bg-paper" />
-            Incomplete Evidence
+          <span className="inline-flex items-center gap-2 text-ink">
+            <span className="inline-block h-3 w-3 rounded-full border-2 border-ochre bg-paper" />
+            Needs proof or dated update
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full border border-dashed border-vermilion bg-paper" />
-            Stale Signal
+          <span className="inline-flex items-center gap-2 text-ink">
+            <span className="inline-block h-3 w-3 rounded-full border-2 border-dashed border-vermilion bg-paper" />
+            Older company signal
           </span>
         </div>
+        <span className="text-xs text-graphite">Click any company to inspect founders</span>
       </div>
 
+      {/* Interactive SVG Canvas */}
       <div className="relative overflow-x-auto">
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           role="img"
-          aria-label="Signal Field interactive 2D scatter plot of Indian startups"
-          className="h-auto w-full min-w-[540px] select-none bg-paper notebook-rule-bg"
+          aria-label="Signal Field: How well you could contribute vs How fresh the company's public signals are"
+          className="h-auto w-full min-w-[540px] select-none bg-[#FBF9F4]"
         >
-          {/* Plot border */}
-          <rect
-            x={PAD_LEFT}
-            y={PAD_TOP}
-            width={WIDTH - PAD_LEFT - PAD_RIGHT}
-            height={HEIGHT - PAD_TOP - PAD_BOTTOM}
-            fill="none"
-            stroke="#D6D0C4"
-            strokeWidth={1}
-          />
+          {/* Subtle grid lines */}
+          {ticks.map((tick) => {
+            const x = toSvgX(tick);
+            const y = toSvgY(tick);
+            return (
+              <g key={tick}>
+                <line
+                  x1={x}
+                  y1={PAD_TOP}
+                  x2={x}
+                  y2={HEIGHT - PAD_BOTTOM}
+                  stroke={tick === 50 ? '#C7C0B2' : '#EAE5DA'}
+                  strokeDasharray={tick === 50 ? '4,4' : undefined}
+                />
+                <line
+                  x1={PAD_LEFT}
+                  y1={y}
+                  x2={WIDTH - PAD_RIGHT}
+                  y2={y}
+                  stroke={tick === 50 ? '#C7C0B2' : '#EAE5DA'}
+                  strokeDasharray={tick === 50 ? '4,4' : undefined}
+                />
+              </g>
+            );
+          })}
 
-          {/* Quadrant crosshairs */}
+          {/* Calm Human Quadrant Labels */}
+          <text
+            x={WIDTH - PAD_RIGHT - 8}
+            y={PAD_TOP + 16}
+            textAnchor="end"
+            className="fill-evidence font-sans text-xs font-medium"
+          >
+            Best fit · timely signal
+          </text>
+          <text
+            x={PAD_LEFT + 8}
+            y={PAD_TOP + 16}
+            textAnchor="start"
+            className="fill-graphite font-sans text-xs"
+          >
+            Strong fit · older update
+          </text>
+          <text
+            x={PAD_LEFT + 8}
+            y={HEIGHT - PAD_BOTTOM - 10}
+            textAnchor="start"
+            className="fill-graphite/80 font-sans text-xs"
+          >
+            Lower overlap
+          </text>
+          <text
+            x={WIDTH - PAD_RIGHT - 8}
+            y={HEIGHT - PAD_BOTTOM - 10}
+            textAnchor="end"
+            className="fill-graphite/80 font-sans text-xs"
+          >
+            Fresh news · lighter overlap
+          </text>
+
+          {/* Axes */}
           <line
-            x1={midX}
-            y1={PAD_TOP}
-            x2={midX}
+            x1={PAD_LEFT}
+            y1={HEIGHT - PAD_BOTTOM}
+            x2={WIDTH - PAD_RIGHT}
             y2={HEIGHT - PAD_BOTTOM}
-            stroke="#D6D0C4"
-            strokeDasharray="4,4"
+            stroke="#181816"
+            strokeWidth={1.25}
           />
           <line
             x1={PAD_LEFT}
-            y1={midY}
-            x2={WIDTH - PAD_RIGHT}
-            y2={midY}
-            stroke="#D6D0C4"
-            strokeDasharray="4,4"
+            y1={PAD_TOP}
+            x2={PAD_LEFT}
+            y2={HEIGHT - PAD_BOTTOM}
+            stroke="#181816"
+            strokeWidth={1.25}
           />
 
-          {/* Quadrant annotations */}
-          <text
-            x={WIDTH - PAD_RIGHT - 8}
-            y={PAD_TOP + 16}
-            textAnchor="end"
-            className="fill-evidence font-mono text-[10px] uppercase"
-          >
-            Act This Week · Supported &amp; Fresh
-          </text>
-          <text
-            x={PAD_LEFT + 8}
-            y={PAD_TOP + 16}
-            textAnchor="start"
-            className="fill-ochre font-mono text-[10px] uppercase"
-          >
-            Strong Fit · Missing/Stale Signal
-          </text>
-          <text
-            x={WIDTH - PAD_RIGHT - 8}
-            y={HEIGHT - PAD_BOTTOM - 8}
-            textAnchor="end"
-            className="fill-graphite font-mono text-[10px] uppercase"
-          >
-            Fresh Signal · Deepen Proof
-          </text>
-          <text
-            x={PAD_LEFT + 8}
-            y={HEIGHT - PAD_BOTTOM - 8}
-            textAnchor="start"
-            className="fill-graphite font-mono text-[10px] uppercase"
-          >
-            Low Priority
-          </text>
-
-          {/* Axis ticks & labels */}
-          {[0, 25, 50, 75, 100].map((tick) => (
-            <g key={tick}>
+          {/* Numeric axis ticks */}
+          {ticks.map((tick) => (
+            <g key={`lbl-${tick}`}>
               <text
                 x={toSvgX(tick)}
-                y={HEIGHT - PAD_BOTTOM + 16}
+                y={HEIGHT - PAD_BOTTOM + 18}
                 textAnchor="middle"
-                className="fill-graphite font-mono text-[10px]"
+                className="fill-graphite font-mono text-[11px]"
               >
                 {tick}
               </text>
               <text
                 x={PAD_LEFT - 10}
-                y={toSvgY(tick) + 3}
+                y={toSvgY(tick) + 4}
                 textAnchor="end"
-                className="fill-graphite font-mono text-[10px]"
+                className="fill-graphite font-mono text-[11px]"
               >
                 {tick}
               </text>
             </g>
           ))}
 
+          {/* Plain Human Axis Labels */}
           <text
             x={(PAD_LEFT + WIDTH - PAD_RIGHT) / 2}
-            y={HEIGHT - 8}
+            y={HEIGHT - 10}
             textAnchor="middle"
-            className="fill-ink font-mono text-[11px] uppercase tracking-wider"
+            className="fill-ink font-sans text-xs font-medium"
           >
-            Signal Freshness (Why Now Score) →
+            How fresh the company&apos;s public signals are →
           </text>
 
           <text
-            x={16}
+            x={18}
             y={(PAD_TOP + HEIGHT - PAD_BOTTOM) / 2}
             textAnchor="middle"
-            transform={`rotate(-90 16 ${(PAD_TOP + HEIGHT - PAD_BOTTOM) / 2})`}
-            className="fill-ink font-mono text-[11px] uppercase tracking-wider"
+            transform={`rotate(-90 18 ${(PAD_TOP + HEIGHT - PAD_BOTTOM) / 2})`}
+            className="fill-ink font-sans text-xs font-medium"
           >
-            Contribution Potential (Why Them + Why Me) →
+            How well you could contribute →
           </text>
 
           {/* Startup Nodes */}
@@ -289,7 +298,7 @@ export function SignalFieldPlot({
                 key={pt.startupId}
                 role="button"
                 tabIndex={0}
-                aria-label={`${pt.startupName}: Contribution Potential ${pt.y}, Signal Freshness ${pt.x}`}
+                aria-label={`${pt.startupName}: Contribution score ${pt.y}, Signal freshness ${pt.x}`}
                 className="cursor-pointer focus:outline-none"
                 onMouseEnter={() => setHovered(pt)}
                 onMouseLeave={() => setHovered((cur) => (cur?.startupId === pt.startupId ? null : cur))}
@@ -316,17 +325,17 @@ export function SignalFieldPlot({
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={isHovered || isSelected ? 9 : 7}
+                  r={isHovered || isSelected ? 9 : 7.5}
                   fill={style.fill}
                   stroke={isSelected ? '#B83A2D' : style.stroke}
                   strokeWidth={isSelected ? 2.5 : 1.75}
                   strokeDasharray={style.dash}
                 />
                 <text
-                  x={cx + 10}
+                  x={cx + 11}
                   y={cy + pt.labelDy}
-                  className={`font-sans text-[11px] ${
-                    isSelected || isHovered ? 'fill-vermilion font-semibold' : 'fill-ink'
+                  className={`font-sans text-xs ${
+                    isSelected || isHovered ? 'fill-vermilion font-semibold' : 'fill-ink font-medium'
                   }`}
                 >
                   {pt.startupName}
@@ -335,28 +344,28 @@ export function SignalFieldPlot({
             );
           })}
         </svg>
-
-        {/* Compact Hover Research Annotation */}
-        {hovered && (
-          <div className="pointer-events-none mt-2 border border-ink bg-cardstock px-3.5 py-2.5 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-serif text-sm font-semibold text-ink">
-                {hovered.startupName} · {hovered.sector} ({hovered.stage}, {hovered.city})
-              </span>
-              <span className="font-mono text-[11px] tabular-nums text-ink">
-                Contrib {hovered.y.toFixed(1)} · Freshness {hovered.x.toFixed(1)} · Rank{' '}
-                {hovered.topMatch.overall_rank_score.toFixed(1)}
-              </span>
-            </div>
-            <p className="mt-1 text-graphite">
-              <strong>Why Now:</strong> {hovered.topMatch.why_now_summary}
-            </p>
-            <p className="mt-0.5 text-graphite">
-              <strong>Why Me:</strong> {hovered.topMatch.why_me_summary}
-            </p>
-          </div>
-        )}
       </div>
+
+      {/* Live Hover / Focus Summary Strip */}
+      {activeInspect && (
+        <div className="mt-4 flex flex-col justify-between gap-2 border-t border-rule pt-3 sm:flex-row sm:items-center">
+          <div>
+            <span className="font-serif text-lg font-medium text-ink">
+              {activeInspect.startupName}
+            </span>
+            <span className="ml-2 text-sm text-graphite">
+              {activeInspect.sector} · {activeInspect.stage} · {activeInspect.city}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-4 font-mono text-xs text-ink">
+            <span>Contribution {activeInspect.y.toFixed(1)}</span>
+            <span>Freshness {activeInspect.x.toFixed(1)}</span>
+            <span className="font-semibold text-vermilion">
+              Match {activeInspect.topMatch.overall_rank_score.toFixed(1)}
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

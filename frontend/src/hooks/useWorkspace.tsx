@@ -15,6 +15,7 @@ interface WorkspaceContextValue {
   startups: StartupDetail[];
   loadingProfile: boolean;
   loadingMatches: boolean;
+  syntheticDemoOnly: boolean;
   error: string | null;
   clearError: () => void;
   selectCandidate: (id: number | null) => Promise<void>;
@@ -22,11 +23,28 @@ interface WorkspaceContextValue {
   refreshActiveCandidate: () => Promise<void>;
   recalculateMatches: (candidateId?: number, referenceDate?: string) => Promise<RankedFounderMatch[]>;
   loadSyntheticFixtures: () => Promise<CandidateProfile[]>;
+  selectDemoFixture: (fixtureKey: 'A' | 'B' | 'C') => Promise<CandidateProfile | null>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefined);
 
 const STORAGE_KEY = 'whyme_active_candidate_id';
+
+/**
+ * Prefer non-synthetic candidate profiles first; if only synthetic demo fixtures exist,
+ * choose Fixture A or Fixture B rather than automatically defaulting to sparse Fixture C.
+ */
+function pickDefaultCandidate(list: CandidateProfileSummary[]): CandidateProfileSummary | undefined {
+  if (list.length === 0) return undefined;
+  const realCandidate = list.find((c) => !c.is_synthetic_fixture);
+  if (realCandidate) return realCandidate;
+  const fixtureA = list.find((c) => c.full_name.includes('Fixture A'));
+  if (fixtureA) return fixtureA;
+  const fixtureB = list.find((c) => c.full_name.includes('Fixture B'));
+  if (fixtureB) return fixtureB;
+  const nonSparse = list.find((c) => !c.full_name.includes('Fixture C'));
+  return nonSparse ?? list[0];
+}
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [candidates, setCandidates] = useState<CandidateProfileSummary[]>([]);
@@ -39,6 +57,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [startups, setStartups] = useState<StartupDetail[]>([]);
   const [loadingProfile, setLoadingProfile] = useState<boolean>(true);
   const [loadingMatches, setLoadingMatches] = useState<boolean>(false);
+  const [syntheticDemoOnly, setSyntheticDemoOnly] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const inFlightMatchesRef = useRef<Map<number, Promise<RankedFounderMatch[]>>>(new Map());
 
@@ -105,19 +124,26 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setLoadingProfile(true);
       setError(null);
       try {
-        const [candList, startupList] = await Promise.all([
+        const [candList, startupList, healthRes] = await Promise.all([
           api.listCandidates(),
           api.listStartups(),
+          api
+            .health()
+            .then((h) => Boolean((h as { synthetic_demo_only?: boolean }).synthetic_demo_only))
+            .catch(() => false),
         ]);
         setCandidates(candList);
         setStartups(startupList);
+        setSyntheticDemoOnly(healthRes);
 
-        const targetId =
-          preferredId !== undefined
-            ? preferredId
-            : activeCandidateId && candList.some((c) => c.id === activeCandidateId)
-              ? activeCandidateId
-              : candList[0]?.id ?? null;
+        let targetId: number | null = null;
+        if (preferredId !== undefined) {
+          targetId = preferredId;
+        } else if (activeCandidateId && candList.some((c) => c.id === activeCandidateId)) {
+          targetId = activeCandidateId;
+        } else {
+          targetId = pickDefaultCandidate(candList)?.id ?? null;
+        }
 
         if (targetId !== null) {
           const profile = await api.getCandidate(targetId);
@@ -186,7 +212,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const candList = await api.listCandidates();
       setCandidates(candList);
       if (loaded.length > 0 && activeCandidateId === null) {
-        await selectCandidate(loaded[0].id);
+        const preferred =
+          loaded.find((c) => c.full_name.includes('Fixture A')) ?? loaded[0];
+        await selectCandidate(preferred.id);
       }
       return loaded;
     } catch (err) {
@@ -196,9 +224,35 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   }, [activeCandidateId, selectCandidate]);
 
+  const selectDemoFixture = useCallback(
+    async (fixtureKey: 'A' | 'B' | 'C') => {
+      setError(null);
+      try {
+        const loaded = await api.loadSyntheticFixtures();
+        const candList = await api.listCandidates();
+        setCandidates(candList);
+        const matchToken = `Fixture ${fixtureKey}`;
+        const chosen =
+          loaded.find((c) => c.full_name.includes(matchToken)) ??
+          loaded.find((c) => c.full_name.includes('Fixture A')) ??
+          loaded[0] ??
+          null;
+        if (chosen) {
+          await selectCandidate(chosen.id);
+        }
+        return chosen;
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.detail : 'Failed to load demo profile.';
+        setError(msg);
+        return null;
+      }
+    },
+    [selectCandidate],
+  );
+
   useEffect(() => {
     void refreshAll();
-    // Run initial hydration once on mount
+    // Initial workspace hydration
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -212,6 +266,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         startups,
         loadingProfile,
         loadingMatches,
+        syntheticDemoOnly,
         error,
         clearError,
         selectCandidate,
@@ -219,6 +274,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         refreshActiveCandidate,
         recalculateMatches,
         loadSyntheticFixtures,
+        selectDemoFixture,
       }}
     >
       {children}

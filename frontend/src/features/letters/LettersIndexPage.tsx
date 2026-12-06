@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, FileEdit } from 'lucide-react';
+import { ArrowRight, FileEdit } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
@@ -60,7 +60,7 @@ export function LettersIndexPage() {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof ApiError ? err.detail : 'Failed to load drafted letters.');
+          setError(err instanceof ApiError ? err.detail : 'Failed to load drafts.');
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -80,7 +80,7 @@ export function LettersIndexPage() {
       const letter = await api.generateLetter(Number(selectedThesisId));
       navigate(`/letters/${letter.id}`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Failed to generate letter draft.');
+      setError(err instanceof ApiError ? err.detail : 'Failed to create introduction draft.');
     } finally {
       setCreating(false);
     }
@@ -92,115 +92,116 @@ export function LettersIndexPage() {
 
   if (!activeCandidate) {
     return (
-      <div className="border border-rule bg-cardstock p-8 text-center">
-        <h1 className="font-serif text-2xl font-medium">Letter Room Requires a Candidate Profile</h1>
-        <p className="mt-2 text-sm text-graphite">
-          Load synthetic fixtures or upload a PDF CV in Identity Lab first.
+      <div className="mx-auto max-w-xl border border-rule bg-cardstock/50 p-10 text-center">
+        <h1 className="font-serif text-3xl font-medium text-ink">
+          Prepare thoughtful introductions
+        </h1>
+        <p className="mt-3 text-base text-graphite">
+          Upload your resume or explore a sample profile in My Profile before drafting a founder
+          introduction.
         </p>
         <Link
           to="/identity"
-          className="mt-4 inline-block border border-vermilion bg-vermilion px-4 py-2 font-mono text-xs uppercase text-paper"
+          className="mt-6 inline-block bg-vermilion px-6 py-3 text-sm font-medium text-paper hover:bg-ink"
         >
-          Open Identity Lab
+          Go to My Profile
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-rule pb-4">
-        <span className="font-mono text-[11px] uppercase tracking-widest text-vermilion">
-          05 · Letter Room
-        </span>
-        <h1 className="mt-1 font-serif text-3xl font-medium tracking-tight">
-          Evidence-Bound Outreach Drafts
+    <div className="space-y-8">
+      <header className="border-b border-rule pb-6">
+        <div className="font-mono text-xs uppercase tracking-[0.18em] text-vermilion">
+          Outreach · Letter Room
+        </div>
+        <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight text-ink sm:text-[42px]">
+          Write with real proof
         </h1>
-        <p className="mt-1 text-sm text-graphite">
-          Generate a deterministic 4-sentence draft anchored to Contact Thesis evidence or resume
-          editing an existing draft.
+        <p className="mt-2.5 max-w-2xl text-base leading-relaxed text-graphite sm:text-lg">
+          Start an introduction anchored to your real projects and the founder&apos;s recent work.
+          Every factual claim stays cited and fact-checked as you edit.
         </p>
-      </div>
+      </header>
 
       {error && (
-        <div className="border border-vermilion bg-vermilion/10 px-4 py-2 text-sm text-vermilion">
+        <div className="border border-vermilion bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
           {error}
         </div>
       )}
 
-      {/* New Draft Generator Bar */}
-      <section className="flex flex-col gap-3 border border-rule bg-cardstock p-4 sm:flex-row sm:items-end">
-        <div className="flex-1">
-          <label className="block font-mono text-[11px] uppercase tracking-wider text-graphite">
-            Select Ranked Founder Thesis to Draft
-          </label>
+      {/* Start New Introduction */}
+      <section className="border border-ink/20 bg-cardstock/50 p-6 sm:p-7">
+        <h2 className="font-serif text-2xl font-medium text-ink">Start a new introduction</h2>
+        <p className="mt-1 text-sm text-graphite">
+          Pick a matched founder below to generate an initial draft citing your strongest proof.
+        </p>
+
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
           <select
             value={selectedThesisId}
-            onChange={(e) => setSelectedThesisId(e.target.value ? Number(e.target.value) : '')}
-            className="mt-1 w-full border border-rule bg-paper px-3 py-2 text-sm"
+            onChange={(e) => setSelectedThesisId(Number(e.target.value))}
+            className="flex-1 border border-rule bg-paper px-3.5 py-2.5 text-sm"
           >
             {matches.map((m) => (
               <option key={m.thesis_id} value={m.thesis_id}>
-                {m.founder.full_name} ({m.startup.name}) — Rank {m.overall_rank_score.toFixed(1)} [
-                {m.research_status}]
+                {m.founder.full_name} ({m.startup.name}) — Match {m.overall_rank_score.toFixed(1)}
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            disabled={!selectedThesisId || creating}
+            onClick={() => void handleCreateDraft()}
+            className="inline-flex items-center justify-center gap-2 bg-vermilion px-6 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-ink disabled:opacity-50"
+          >
+            <FileEdit className="h-4 w-4" />
+            {creating ? 'Composing…' : 'Open in Letter Room'}
+          </button>
         </div>
-        <button
-          type="button"
-          disabled={!selectedThesisId || creating}
-          onClick={() => void handleCreateDraft()}
-          className="inline-flex items-center gap-1.5 border border-vermilion bg-vermilion px-4 py-2 font-mono text-xs uppercase tracking-wider text-paper disabled:opacity-50"
-        >
-          <FileEdit className="h-3.5 w-3.5" />
-          {creating ? 'Generating…' : 'Generate Grounded Draft'}
-        </button>
       </section>
 
-      {/* Existing Drafts */}
-      {loading ? (
-        <LoadingSkeleton rows={3} />
-      ) : items.length === 0 ? (
-        <div className="border border-dashed border-rule bg-cardstock/40 p-8 text-center text-sm text-graphite">
-          No drafts generated yet for {activeCandidate.full_name}. Select a founder thesis above to
-          generate your first evidence-bound draft.
-        </div>
-      ) : (
-        <div className="divide-y divide-rule border border-rule bg-paper">
-          {items.map(({ letter, match }) => (
-            <div
-              key={letter.id}
-              className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center"
-            >
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs text-graphite">Draft #{letter.id}</span>
-                  <EmailReadinessBadge status={letter.email_readiness_status} />
-                  {letter.flagged_claims.length > 0 && (
-                    <span className="border border-vermilion/40 bg-vermilion/10 px-2 py-0.5 font-mono text-[11px] text-vermilion">
-                      {letter.flagged_claims.length} Flagged Claim(s)
-                    </span>
-                  )}
-                </div>
-                <h2 className="mt-1 font-serif text-xl font-medium">
-                  {match
-                    ? `${match.founder.full_name} · ${match.startup.name}`
-                    : `Thesis #${letter.thesis_id}`}
-                </h2>
-                <p className="mt-0.5 text-xs text-graphite">{letter.subject}</p>
-              </div>
+      {/* Saved Drafts */}
+      <section className="space-y-4">
+        <h2 className="font-serif text-2xl font-medium text-ink">
+          Saved drafts ({items.length})
+        </h2>
 
+        {loading ? (
+          <LoadingSkeleton rows={3} />
+        ) : items.length === 0 ? (
+          <div className="border border-dashed border-rule bg-cardstock/35 p-8 text-center text-base text-graphite">
+            No saved drafts yet for {activeCandidate.full_name}. Choose any founder above to begin.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {items.map(({ letter, match }) => (
               <Link
+                key={letter.id}
                 to={`/letters/${letter.id}`}
-                className="inline-flex items-center gap-1 border border-ink px-3.5 py-2 font-mono text-xs uppercase tracking-wider text-ink hover:bg-ink hover:text-paper"
+                className="flex flex-col justify-between gap-4 border border-rule bg-paper p-5 transition-colors hover:border-vermilion sm:flex-row sm:items-center"
               >
-                Open Split Workspace <ArrowUpRight className="h-3.5 w-3.5" />
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="font-serif text-xl font-medium text-ink">
+                      {match ? `${match.founder.full_name} · ${match.startup.name}` : letter.subject}
+                    </span>
+                    <EmailReadinessBadge status={letter.email_readiness_status} />
+                  </div>
+                  <p className="text-sm text-graphite">{letter.subject}</p>
+                </div>
+
+                <span className="inline-flex items-center gap-1.5 text-sm font-medium text-vermilion">
+                  Open editor
+                  <ArrowRight className="h-4 w-4" />
+                </span>
               </Link>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

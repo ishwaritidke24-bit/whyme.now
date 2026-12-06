@@ -362,6 +362,14 @@ function installMockFetch(overrides?: {
           headers: { 'Content-Type': 'application/json' },
         });
 
+      if (url.endsWith('/api/health')) {
+        return ok({ status: 'ok', app: 'WHYME.NOW', synthetic_demo_only: false });
+      }
+
+      if (url.endsWith('/api/candidates/fixtures/load') && method === 'POST') {
+        return ok([MOCK_CAND_A, MOCK_CAND_B]);
+      }
+
       if (url.endsWith('/api/candidates') && method === 'GET') {
         return ok([
           {
@@ -524,7 +532,40 @@ describe('WHYME.NOW Editorial Frontend', () => {
     expect(points[0].y).toBe(80.69);
   });
 
-  it('renders Signal Field with all 6 nav items and swaps rankings when switching candidates', async () => {
+  it('renders Welcome page at / with 3 top-level nav items and sample demo picker', async () => {
+    installMockFetch();
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <WorkspaceProvider>
+          <AppRoutes />
+        </WorkspaceProvider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('WHYME.NOW')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /Stop searching for openings/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'My Profile' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Discover' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Outreach' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Upload your resume/i })).toBeInTheDocument();
+    expect(screen.getByText(/01 — YOUR STORY/i)).toBeInTheDocument();
+    expect(screen.getByText(/02 — FIND YOUR PEOPLE/i)).toBeInTheDocument();
+    expect(screen.getByText(/03 — MAKE YOUR MOVE/i)).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: /Explore a demo/i })[0]);
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Aarav Kulkarni')).toBeInTheDocument();
+    expect(screen.getByText('Diya Nair')).toBeInTheDocument();
+    expect(screen.queryByText(/Try Sparse Demo/i)).not.toBeInTheDocument();
+  });
+
+  it('renders Signal Field with Discover sub-nav, score guide, and candidate switching', async () => {
     installMockFetch();
     const user = userEvent.setup();
 
@@ -536,21 +577,22 @@ describe('WHYME.NOW Editorial Frontend', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('WHYME.NOW')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Identity Lab' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Signal Field' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Founder Matches' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Research Dossiers' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Letter Room' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Relationship Log' })).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByRole('img', { name: /Signal Field interactive 2D scatter plot/i })).toBeInTheDocument();
+      expect(
+        screen.getByRole('img', { name: /Signal Field: How well you could contribute/i }),
+      ).toBeInTheDocument();
     });
     expect(screen.getAllByText('Dr. Vivek Raghavan').length).toBeGreaterThan(0);
 
+    await user.click(screen.getByRole('button', { name: /How scores work/i }));
+    expect(screen.getByText(/Vertical Axis · How well you could contribute/i)).toBeInTheDocument();
+
     // Switch candidate to Fixture B and verify ranking updates from backend
-    const selector = screen.getByLabelText('Active Candidate');
+    const selector = screen.getByLabelText('Switch active profile');
     await user.selectOptions(selector, '2');
 
     await waitFor(() => {
@@ -558,7 +600,7 @@ describe('WHYME.NOW Editorial Frontend', () => {
     });
   });
 
-  it('renders Founder Dossier with exact Sarvam sources and Three-Why breakdown', async () => {
+  it('renders Founder Dossier with exact Sarvam sources and Three-Why narrative', async () => {
     installMockFetch();
 
     render(
@@ -573,14 +615,14 @@ describe('WHYME.NOW Editorial Frontend', () => {
       expect(screen.getByRole('heading', { name: 'Dr. Vivek Raghavan' })).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/No publicly listed founder email on record/i)).toBeInTheDocument();
+    expect(screen.getByText(/No direct founder email is publicly listed/i)).toBeInTheDocument();
     expect(screen.getByText(/Backend Engineer - API Team/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Launched Sarvam Token Factory Inference Stack/i).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByRole('link', { name: /Founder Bio Source/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Founder bio source/i })).toHaveAttribute(
       'href',
       'https://www.sarvam.ai/about-us',
     );
-    expect(screen.getByRole('link', { name: /Primary Source/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Primary source/i })).toHaveAttribute(
       'href',
       'https://www.sarvam.ai/blogs/sarvam-token-factory',
     );
@@ -613,13 +655,13 @@ describe('WHYME.NOW Editorial Frontend', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/To: Dr\. Vivek Raghavan \(Sarvam AI\)/i)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Introduction to Dr\. Vivek Raghavan/i })).toBeInTheDocument();
     });
 
     const bodyArea = screen.getByDisplayValue(/420ms to 180ms/i);
     await user.clear(bodyArea);
     await user.type(bodyArea, 'Reduced latency to 9ms in production.');
-    await user.click(screen.getByRole('button', { name: /Save & Audit Edited Claims/i }));
+    await user.click(screen.getByRole('button', { name: /Save & Check Claims/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/MODIFIED_METRIC_OR_NUMBER/i)).toBeInTheDocument();
@@ -632,12 +674,12 @@ describe('WHYME.NOW Editorial Frontend', () => {
     });
   });
 
-  it('renders Identity Lab provenance and rejects non-PDF upload on the client', async () => {
+  it('renders guided Identity Lab review and rejects non-PDF upload on the client', async () => {
     installMockFetch();
     const user = userEvent.setup({ applyAccept: false });
 
     render(
-      <MemoryRouter initialEntries={['/identity']}>
+      <MemoryRouter initialEntries={['/identity?start=upload']}>
         <WorkspaceProvider>
           <AppRoutes />
         </WorkspaceProvider>
@@ -645,16 +687,19 @@ describe('WHYME.NOW Editorial Frontend', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/FastAPI Quantized LLM Inference Proxy/i)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Build your professional profile' })).toBeInTheDocument();
     });
-    expect(screen.getByText(/Pending evidence inspection/i)).toBeInTheDocument();
 
-    const fileInput = screen.getByLabelText(/Select PDF Resume to Parse/i) as HTMLInputElement;
+    // Projects tab shows shipped project proof
+    await user.click(screen.getByRole('button', { name: /Projects \(1\)/i }));
+    expect(screen.getByText(/FastAPI Quantized LLM Inference Proxy/i)).toBeInTheDocument();
+
+    const fileInput = screen.getByLabelText(/Choose a PDF file to upload/i) as HTMLInputElement;
     const badFile = new File(['hello'], 'resume.txt', { type: 'text/plain' });
     await user.upload(fileInput, badFile);
 
     await waitFor(() => {
-      expect(screen.getByText(/Only PDF \(\.pdf\) CV uploads are accepted/i)).toBeInTheDocument();
+      expect(screen.getByText(/Please choose a PDF \(\.pdf\) resume/i)).toBeInTheDocument();
     });
   });
 
@@ -671,7 +716,7 @@ describe('WHYME.NOW Editorial Frontend', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Outreach, Replies & Coffee Chat Ledger/i)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Replies, follow-ups & coffee chats/i })).toBeInTheDocument();
     });
 
     const notesBox = screen.getByPlaceholderText(/Summary of founder reply/i);

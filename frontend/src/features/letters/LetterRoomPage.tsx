@@ -29,34 +29,41 @@ import type {
   OutreachLetter,
 } from '../../types/api';
 
+interface EvidenceOption {
+  key: string;
+  label: string;
+  table: EvidenceTable;
+  id: number;
+}
+
 export function LetterRoomPage() {
   const { id } = useParams<{ id: string }>();
   const letterId = Number(id);
-  const { activeCandidate } = useWorkspace();
+  const { activeCandidate, syntheticDemoOnly } = useWorkspace();
 
   const [letter, setLetter] = useState<OutreachLetter | null>(null);
   const [thesis, setThesis] = useState<ContactThesis | null>(null);
   const [readiness, setReadiness] = useState<EmailReadiness | null>(null);
   const [auditReport, setAuditReport] = useState<AuditReport | null>(null);
-
-  const [subject, setSubject] = useState('');
-  const [body, setBody] = useState('');
-  const [channel, setChannel] = useState('linkedin_dm');
-
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
-  // Rebind state
-  const [bindSentenceIdx, setBindSentenceIdx] = useState<number>(0);
-  const [bindEvidenceKey, setBindEvidenceKey] = useState<string>('');
+  // Writing surface state
+  const [subject, setSubject] = useState('');
+  const [body, setBody] = useState('');
+  const [channel, setChannel] = useState('email');
+  const [saving, setSaving] = useState(false);
 
-  // Export & Test Send state
+  // Claim rebinding
+  const [bindSentenceIdx, setBindSentenceIdx] = useState(0);
+  const [bindEvidenceKey, setBindEvidenceKey] = useState('');
+
+  // Export & Candidate-only Test Send
   const [exportResult, setExportResult] = useState<LetterExportResponse | null>(null);
   const [testDestination, setTestDestination] = useState('');
-  const [testSendResult, setTestSendResult] = useState<CandidateTestSendResponse | null>(null);
   const [sendingTest, setSendingTest] = useState(false);
+  const [testSendResult, setTestSendResult] = useState<CandidateTestSendResponse | null>(null);
 
   const loadWorkspace = useCallback(async () => {
     if (!Number.isFinite(letterId)) {
@@ -94,27 +101,27 @@ export function LetterRoomPage() {
     void loadWorkspace();
   }, [loadWorkspace]);
 
-  const evidenceOptions = useMemo(() => {
+  const evidenceOptions = useMemo<EvidenceOption[]>(() => {
     if (!thesis) return [];
-    const opts: Array<{ key: string; label: string; table: EvidenceTable; id: number }> = [];
+    const opts: EvidenceOption[] = [];
 
     if (thesis.primary_signal) {
       opts.push({
         key: `public_signals:${thesis.primary_signal.id}`,
-        label: `Signal #${thesis.primary_signal.id}: ${thesis.primary_signal.title}`,
+        label: `Recent Signal: ${thesis.primary_signal.title}`,
         table: 'public_signals',
         id: thesis.primary_signal.id,
       });
     }
     opts.push({
       key: `startups:${thesis.startup.id}`,
-      label: `Startup #${thesis.startup.id}: ${thesis.startup.name}`,
+      label: `Company: ${thesis.startup.name}`,
       table: 'startups',
       id: thesis.startup.id,
     });
     opts.push({
       key: `founders:${thesis.founder.id}`,
-      label: `Founder #${thesis.founder.id}: ${thesis.founder.full_name}`,
+      label: `Founder: ${thesis.founder.full_name}`,
       table: 'founders',
       id: thesis.founder.id,
     });
@@ -123,14 +130,14 @@ export function LetterRoomPage() {
       for (const proof of activeCandidate.proofs) {
         opts.push({
           key: `candidate_proofs:${proof.id}`,
-          label: `Proof #${proof.id} (${proof.proof_type}): ${proof.title}`,
+          label: `Your ${proof.proof_type}: ${proof.title}`,
           table: 'candidate_proofs',
           id: proof.id,
         });
       }
       opts.push({
         key: `candidate_profiles:${activeCandidate.id}`,
-        label: `Candidate Profile #${activeCandidate.id}: ${activeCandidate.full_name}`,
+        label: `Your Profile Summary: ${activeCandidate.full_name}`,
         table: 'candidate_profiles',
         id: activeCandidate.id,
       });
@@ -164,11 +171,11 @@ export function LetterRoomPage() {
       setAuditReport(a);
       setStatusNotice(
         a.flagged_claims.length > 0
-          ? `Saved edits. Claim Auditor flagged ${a.flagged_claims.length} issue(s) and reset human review.`
-          : 'Saved edits and re-audited claims. Ready for human review sign-off.',
+          ? `Saved edits. Claim check flagged ${a.flagged_claims.length} issue(s) to review.`
+          : 'Saved edits and verified all cited sentences.',
       );
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Failed to save and audit draft.');
+      setError(err instanceof ApiError ? err.detail : 'Failed to save and check draft.');
     } finally {
       setSaving(false);
     }
@@ -193,9 +200,9 @@ export function LetterRoomPage() {
       setLetter(l);
       setReadiness(r);
       setAuditReport(audit);
-      setStatusNotice(`Bound sentence #${bindSentenceIdx + 1} to ${table}#${rawId} and re-audited.`);
+      setStatusNotice(`Linked sentence #${bindSentenceIdx + 1} and refreshed fact check.`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Failed to bind claim.');
+      setError(err instanceof ApiError ? err.detail : 'Failed to link source.');
     }
   };
 
@@ -212,13 +219,9 @@ export function LetterRoomPage() {
       setLetter(updated);
       setReadiness(r);
       setAuditReport(a);
-      setStatusNotice(
-        checked
-          ? 'Human review recorded.'
-          : 'Human review cleared.',
-      );
+      setStatusNotice(checked ? 'Human review signed off.' : 'Human review cleared.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Unable to record human review.');
+      setError(err instanceof ApiError ? err.detail : 'Unable to record sign-off.');
     }
   };
 
@@ -232,12 +235,12 @@ export function LetterRoomPage() {
       if (mode === 'copy' && navigator.clipboard?.writeText) {
         try {
           await navigator.clipboard.writeText(fullPayload);
-          setStatusNotice('Copied draft + evidence citations to clipboard (logged locally; no email sent).');
+          setStatusNotice('Copied draft and source notes to clipboard (logged locally; no email sent).');
         } catch {
-          setStatusNotice('Draft prepared for copying below (logged locally; no email sent).');
+          setStatusNotice('Prepared draft below for copying (logged locally; no email sent).');
         }
       } else {
-        setStatusNotice('Exported draft and citation ledger below (logged locally; no email sent).');
+        setStatusNotice('Exported draft and source notes below (logged locally; no email sent).');
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : 'Failed to export draft.');
@@ -267,11 +270,11 @@ export function LetterRoomPage() {
   if (!letter || !thesis || !readiness) {
     return (
       <div className="space-y-4">
-        <Link to="/letters" className="inline-flex items-center gap-1 font-mono text-xs uppercase">
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to Letter Room
+        <Link to="/letters" className="inline-flex items-center gap-1.5 text-sm text-graphite hover:text-ink">
+          <ArrowLeft className="h-4 w-4" /> Back to Letter Room
         </Link>
-        <div className="border border-vermilion bg-vermilion/10 p-5 text-sm text-vermilion">
-          {error ?? 'Letter draft not found.'}
+        <div className="border border-vermilion bg-vermilion/10 p-6 text-base text-vermilion">
+          {error ?? 'Draft not found.'}
         </div>
       </div>
     );
@@ -284,70 +287,67 @@ export function LetterRoomPage() {
     .filter(Boolean);
 
   return (
-    <div className="space-y-5">
-      {/* Top Bar */}
-      <div className="flex flex-col gap-3 border-b border-rule pb-4 lg:flex-row lg:items-end lg:justify-between">
+    <div className="space-y-6">
+      {/* Editorial Writing Header */}
+      <header className="flex flex-col gap-4 border-b border-rule pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <div className="flex items-center gap-3">
-            <Link
-              to={`/founders/${thesis.founder.id}`}
-              className="inline-flex items-center gap-1 font-mono text-xs uppercase text-graphite hover:text-ink"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Founder Dossier
-            </Link>
-            <span className="font-mono text-[11px] uppercase tracking-widest text-vermilion">
-              05 · Letter Room · Draft #{letter.id}
-            </span>
-          </div>
-          <h1 className="mt-1 font-serif text-3xl font-medium tracking-tight">
-            To: {thesis.founder.full_name} ({thesis.startup.name})
+          <Link
+            to={`/founders/${thesis.founder.id}`}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-graphite hover:text-ink"
+          >
+            <ArrowLeft className="h-4 w-4" /> Back to {thesis.founder.full_name}&apos;s research
+          </Link>
+          <h1 className="mt-2 font-serif text-3xl font-medium tracking-tight text-ink sm:text-[40px] sm:leading-tight">
+            Introduction to {thesis.founder.full_name}
           </h1>
+          <p className="mt-1 text-base text-graphite">
+            {thesis.founder.role} at <strong className="font-medium text-ink">{thesis.startup.name}</strong>
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <ResearchStatusBadge status={thesis.research_status} />
           <EmailReadinessBadge status={readiness.email_readiness_status} />
         </div>
-      </div>
+      </header>
 
       {error && (
         <div role="alert" className="border border-vermilion bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
           {error}
         </div>
       )}
-
       {statusNotice && (
-        <div role="status" className="border border-ink/30 bg-cardstock px-4 py-2.5 text-sm text-ink">
-          {statusNotice}
+        <div className="flex items-center gap-2.5 border border-evidence/40 bg-evidence/10 px-4 py-3 text-sm text-evidence">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{statusNotice}</span>
         </div>
       )}
 
-      {/* Split-Pane Editorial Workspace */}
+      {/* Split Workspace: Dominant Manuscript Editor Left · Calm Sources & Audit Right */}
       <div className="grid gap-8 lg:grid-cols-12">
-        {/* LEFT PANE: Editable Draft, Citations, Copy/Export & Candidate-Only Test Send */}
+        {/* LEFT (7 cols): Premium Writing Canvas */}
         <section className="space-y-5 lg:col-span-7">
-          <div className="border border-rule bg-paper p-5 space-y-4">
-            <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-5 border border-ink/20 bg-paper p-6 sm:p-8 shadow-sm">
+            <div className="grid gap-4 sm:grid-cols-3">
               <div className="sm:col-span-2">
-                <label className="block font-mono text-[11px] uppercase tracking-wider text-graphite">
-                  Subject Line
+                <label className="block text-xs font-medium uppercase tracking-wider text-graphite">
+                  Subject
                 </label>
                 <input
-                  type="text"
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
-                  className="mt-1 w-full border border-rule bg-cardstock/40 px-3 py-2 text-sm font-medium"
+                  className="mt-1.5 w-full border-b border-rule bg-transparent pb-2 font-serif text-lg font-medium text-ink focus:border-vermilion focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block font-mono text-[11px] uppercase tracking-wider text-graphite">
+                <label className="block text-xs font-medium uppercase tracking-wider text-graphite">
                   Channel
                 </label>
                 <select
                   value={channel}
                   onChange={(e) => setChannel(e.target.value)}
-                  className="mt-1 w-full border border-rule bg-cardstock/40 px-2.5 py-2 text-sm"
+                  className="mt-1.5 w-full border border-rule bg-cardstock/40 px-3 py-2 text-sm"
                 >
                   <option value="linkedin_dm">LinkedIn DM</option>
                   <option value="x_dm">X / Twitter DM</option>
@@ -359,306 +359,267 @@ export function LetterRoomPage() {
             </div>
 
             <div>
-              <div className="flex items-center justify-between">
-                <label className="block font-mono text-[11px] uppercase tracking-wider text-graphite">
-                  Editable Outreach Body
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-medium uppercase tracking-wider text-graphite">
+                  Your message
                 </label>
-                <span className="font-mono text-[10px] text-graphite">
-                  Editing a bound claim invalidates its old binding &amp; resets human review
+                <span className="text-xs text-graphite">
+                  Editing a cited sentence clears its verification until re-checked
                 </span>
               </div>
               <textarea
-                rows={10}
+                rows={11}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
-                className="mt-1 w-full border border-rule bg-cardstock/30 p-3.5 font-sans text-sm leading-relaxed text-ink"
+                className="mt-2 w-full border border-rule bg-[#FCFBF7] p-5 font-sans text-[17px] leading-[1.7] text-ink focus:border-vermilion focus:outline-none"
               />
             </div>
 
-            {/* Inline Claim Reference Strip */}
-            <div className="border-t border-rule pt-3">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
-                Claim Citations Preview ([E1]..[En])
-              </div>
-              <div className="mt-2 space-y-1.5">
-                {letter.claim_bindings.map((b) => (
-                  <div
-                    key={`${b.claim_id}-${b.sentence_index}`}
-                    className={`flex items-start gap-2 border px-2.5 py-1.5 text-xs ${
-                      b.attribution_status === 'valid'
-                        ? 'border-evidence/30 bg-evidence/5'
-                        : 'border-vermilion/40 bg-vermilion/5'
-                    }`}
-                  >
-                    <span className="font-mono font-semibold text-vermilion">
-                      [E{b.sentence_index + 1}]
-                    </span>
-                    <span className="flex-1 text-ink">{b.text_span}</span>
-                    <span className="font-mono text-[10px] uppercase text-graphite">
-                      {b.evidence_table}#{b.evidence_id}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Suggested Contribution Context */}
-            <div className="border border-rule bg-cardstock/60 p-3 text-xs">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
-                Suggested Contribution Grounding (Why Me)
-              </div>
-              <p className="mt-1 text-ink">{thesis.why_me_summary}</p>
-            </div>
-
-            {/* Save/Audit + Separate Copy/Export Buttons */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-3">
+            {/* Action Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => void handleSaveAndAudit()}
-                className="border border-ink bg-ink px-4 py-2 font-mono text-xs uppercase tracking-wider text-paper hover:bg-vermilion hover:border-vermilion disabled:opacity-50"
+                className="bg-ink px-5 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-vermilion disabled:opacity-50"
               >
                 {saving
-                  ? 'Auditing…'
+                  ? 'Checking claims…'
                   : isDirty
-                    ? 'Save & Audit Edited Claims'
-                    : 'Re-Run Claim Audit'}
+                    ? 'Save & Check Claims'
+                    : 'Re-Run Claim Check'}
               </button>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2.5">
                 <button
                   type="button"
                   onClick={() => void handleExport('copy')}
-                  className="inline-flex items-center gap-1.5 border border-ink bg-cardstock px-3 py-2 font-mono text-xs uppercase tracking-wider text-ink hover:bg-ink hover:text-paper"
+                  className="inline-flex items-center gap-1.5 border border-rule bg-paper px-4 py-2.5 text-sm font-medium text-ink hover:border-ink hover:bg-cardstock"
                 >
-                  <ClipboardCopy className="h-3.5 w-3.5" />
+                  <ClipboardCopy className="h-4 w-4" />
                   Copy Draft
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleExport('export_text')}
-                  className="inline-flex items-center gap-1.5 border border-rule bg-paper px-3 py-2 font-mono text-xs uppercase tracking-wider text-ink hover:border-ink"
+                  className="inline-flex items-center gap-1.5 border border-ink bg-paper px-4 py-2.5 text-sm font-medium text-ink hover:bg-cardstock"
                 >
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-4 w-4" />
                   Export w/ Citations
                 </button>
               </div>
             </div>
           </div>
 
+          {/* Export Output Card */}
           {exportResult && (
-            <div className="border border-ink bg-cardstock p-4 text-xs space-y-2">
-              <div className="flex items-center justify-between font-mono text-[11px] uppercase">
-                <span>Exported Draft ({exportResult.mode}) · No Email Sent</span>
-                <span>Readiness: {exportResult.email_readiness_status}</span>
+            <div className="border border-evidence/40 bg-paper p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
+                <span className="text-sm font-semibold text-evidence">
+                  Exported Draft ({exportResult.mode})
+                </span>
+                <span className="font-mono text-xs text-graphite">
+                  Logged locally · No email sent
+                </span>
               </div>
               {exportResult.readiness_warnings.length > 0 && (
-                <div className="text-ochre">
-                  Warnings: {exportResult.readiness_warnings.join(' · ')}
-                </div>
+                <p className="mt-3 text-xs text-ochre">
+                  Note: {exportResult.readiness_warnings.join(' · ')}
+                </p>
               )}
-              <pre className="max-h-48 overflow-auto border border-rule bg-paper p-2.5 font-mono text-[11px] whitespace-pre-wrap">
-                {`Subject: ${exportResult.subject}\n\n${exportResult.body}\n\n---\n${exportResult.citations_text}`}
+              <pre className="mt-3 max-h-72 overflow-auto border border-rule bg-cardstock/35 p-4 font-sans text-sm leading-relaxed whitespace-pre-wrap text-ink">
+                {`Subject: ${exportResult.subject}\n\n${exportResult.body}\n\n---\nCitations:\n${exportResult.citations_text}`}
               </pre>
             </div>
           )}
 
-          {/* Candidate-Only Safe Test Send */}
-          <div className="border border-rule bg-cardstock p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-serif text-xl font-medium">Candidate-Only SMTP Test Send</h2>
-              <span
-                className={`font-mono text-[11px] uppercase ${
-                  readiness.candidate_test_email_verified ? 'text-evidence' : 'text-ochre'
-                }`}
-              >
-                Test Email:{' '}
-                {readiness.candidate_test_email
-                  ? `${readiness.candidate_test_email} (${
-                      readiness.candidate_test_email_verified ? 'ownership verified' : 'unverified'
-                    })`
-                  : 'not configured'}
+          {/* Progressive Disclosure: Candidate-Only SMTP Test Send */}
+          <details className="border border-rule bg-cardstock/40 p-5">
+            <summary className="flex cursor-pointer items-center justify-between text-sm font-medium text-ink">
+              <span className="inline-flex items-center gap-2">
+                <Send className="h-4 w-4 text-graphite" />
+                Send yourself an email preview (optional)
               </span>
-            </div>
+              <span className="font-mono text-xs text-graphite">
+                {readiness.candidate_test_email_verified ? 'Verified' : 'Unverified'}
+              </span>
+            </summary>
 
-            <p className="text-xs text-graphite">{readiness.note}</p>
+            <div className="mt-4 space-y-3 border-t border-rule pt-4">
+              <p className="text-sm text-graphite">
+                Direct founder emailing is turned off by design. To preview formatting in your own
+                inbox, verify your personal test email in{' '}
+                <Link to="/identity" className="text-vermilion underline">
+                  My Profile
+                </Link>
+                . Copy &amp; Export above work independently anytime.
+              </p>
 
-            <form onSubmit={(e) => void handleCandidateTestSend(e)} className="flex flex-wrap gap-2">
-              <input
-                type="email"
-                required
-                value={testDestination}
-                onChange={(e) => setTestDestination(e.target.value)}
-                placeholder="Candidate's own verified test_email"
-                className="min-w-[220px] flex-1 border border-rule bg-paper px-3 py-2 text-sm"
-              />
-              <button
-                type="submit"
-                disabled={sendingTest || isDirty}
-                className="inline-flex items-center gap-1.5 border border-evidence bg-evidence px-4 py-2 font-mono text-xs uppercase tracking-wider text-paper disabled:opacity-45"
-              >
-                <Send className="h-3.5 w-3.5" />
-                {sendingTest ? 'Submitting…' : 'Send Test to My Email'}
-              </button>
-            </form>
-
-            {testSendResult && (
-              <div
-                className={`border p-3 text-xs ${
-                  testSendResult.accepted_by_smtp
-                    ? 'border-evidence bg-evidence/10 text-evidence'
-                    : 'border-ochre bg-ochre/10 text-ochre'
-                }`}
-              >
-                <div className="font-mono font-semibold uppercase">
-                  Status: {testSendResult.status} · accepted_by_smtp:{' '}
-                  {String(testSendResult.accepted_by_smtp)}
+              {syntheticDemoOnly ? (
+                <div className="border border-ochre/35 bg-ochre/10 p-3 text-xs text-ink">
+                  Outbound SMTP test sending is disabled in public synthetic demo mode. Use Copy
+                  Draft or Export w/ Citations above.
                 </div>
-                <p className="mt-1">{testSendResult.message}</p>
-              </div>
-            )}
-          </div>
+              ) : (
+                <form onSubmit={handleCandidateTestSend} className="flex flex-wrap gap-2.5">
+                  <input
+                    type="email"
+                    required
+                    value={testDestination}
+                    onChange={(e) => setTestDestination(e.target.value)}
+                    placeholder="your-verified-test-email@domain.com"
+                    className="min-w-[240px] flex-1 border border-rule bg-paper px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sendingTest || !testDestination.trim()}
+                    className="inline-flex items-center gap-1.5 bg-evidence px-4 py-2 text-sm font-medium text-paper hover:bg-ink disabled:opacity-50"
+                  >
+                    <Send className="h-4 w-4" />
+                    {sendingTest ? 'Sending…' : 'Send Test to My Email'}
+                  </button>
+                </form>
+              )}
+
+              {testSendResult && (
+                <div className="border border-rule bg-paper p-3 text-xs text-ink">
+                  <strong>{testSendResult.status}:</strong> {testSendResult.message}
+                </div>
+              )}
+            </div>
+          </details>
         </section>
 
-        {/* RIGHT PANE: Evidence Margin Ledger, Audit Flags, Rebinding & Human Review */}
+        {/* RIGHT (5 cols): Reference Panel — Fact Check, Evidence Citations & Review Sign-Off */}
         <aside className="space-y-5 lg:col-span-5">
-          {/* Readiness Blockers */}
-          <div className="border border-rule bg-cardstock p-4 space-y-2">
-            <div className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
-              Email Readiness Audit
-            </div>
-            {readiness.readiness_blockers.length === 0 ? (
-              <div className="flex items-center gap-1.5 text-xs text-evidence">
-                <CheckCircle2 className="h-4 w-4" />
-                All readiness checks passed for candidate test sending.
-              </div>
-            ) : (
-              <ul className="list-disc space-y-1 pl-4 text-xs text-vermilion">
-                {readiness.readiness_blockers.map((b, i) => (
-                  <li key={i}>{b}</li>
-                ))}
-              </ul>
-            )}
-            <div className="border-t border-rule pt-2 text-[11px] text-graphite">
-              Founder email status: <span className="font-mono">{readiness.founder_email_status}</span>
-            </div>
-          </div>
-
-          {/* Flagged Claims */}
-          <div className="border border-rule bg-paper p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-serif text-xl font-medium">Claim Auditor</h2>
+          {/* Fact Check & Claim Auditor */}
+          <section className="border border-rule bg-cardstock/45 p-5 sm:p-6">
+            <div className="flex items-center justify-between border-b border-rule pb-3">
+              <h2 className="font-serif text-2xl font-medium text-ink">Fact Check &amp; Sources</h2>
               <span
-                className={`font-mono text-xs ${
-                  (auditReport?.flagged_claims.length ?? 0) > 0 ? 'text-vermilion' : 'text-evidence'
+                className={`font-mono text-xs font-semibold ${
+                  (auditReport?.flagged_claims.length ?? 0) > 0
+                    ? 'text-vermilion'
+                    : 'text-evidence'
                 }`}
               >
-                {auditReport?.flagged_claims.length ?? 0} Flagged
+                {(auditReport?.flagged_claims.length ?? 0) === 0
+                  ? 'All claims verified'
+                  : `${auditReport?.flagged_claims.length} Flagged`}
               </span>
             </div>
 
-            {auditReport?.traceability_note && (
-              <p className="border-l-2 border-ink/30 bg-cardstock/60 px-2.5 py-1.5 text-[11px] text-graphite">
-                {auditReport.traceability_note}
-              </p>
-            )}
-
-            {auditReport && auditReport.flagged_claims.length > 0 ? (
-              <div className="space-y-2">
-                {auditReport.flagged_claims.map((flag, idx) => (
-                  <div
-                    key={idx}
-                    className="border border-vermilion bg-vermilion/10 p-3 text-xs text-vermilion"
-                  >
-                    <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                      <span>
-                        {flag.sentence_index >= 0
-                          ? `Sentence #${flag.sentence_index + 1}`
-                          : 'Subject'}{' '}
-                        · {flag.reason_code}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-ink">{flag.message}</p>
-                    <p className="mt-1 italic text-graphite">“{flag.text_span}”</p>
+            {readiness.readiness_blockers.length > 0 && (
+              <div className="mt-4 space-y-1.5 border border-rule bg-paper p-3.5 text-xs text-ink">
+                <div className="font-semibold text-graphite">Checklist before sending:</div>
+                {readiness.readiness_blockers.map((blocker) => (
+                  <div key={blocker} className="flex items-start gap-2">
+                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" />
+                    <span>{blocker}</span>
                   </div>
                 ))}
               </div>
-            ) : (
-              <p className="text-xs text-evidence">
-                Zero unsupported metrics, contextual additions, or ungrounded hiring claims detected.
-              </p>
             )}
-          </div>
 
-          {/* Evidence Margin Ledger */}
-          <div className="border border-rule bg-paper p-4 space-y-3">
-            <h2 className="font-serif text-xl font-medium">Evidence Margin Ledger</h2>
-            <div className="space-y-2.5">
-              {letter.claim_bindings.map((b) => {
-                const srcUrl =
-                  (b.bound_snapshot?.source_url as string | undefined) ||
-                  (b.bound_snapshot?.hiring_source_url as string | undefined);
-                return (
-                  <div key={`${b.claim_id}-${b.sentence_index}`} className="border border-rule bg-cardstock/50 p-3 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="font-mono font-semibold text-vermilion">
-                        [E{b.sentence_index + 1}] · {b.claim_id}
-                      </span>
-                      <span
-                        className={`font-mono text-[10px] uppercase ${
-                          b.attribution_status === 'valid' ? 'text-evidence' : 'text-vermilion'
-                        }`}
-                      >
-                        {b.attribution_status}
+            {/* Flagged Claims */}
+            {auditReport && auditReport.flagged_claims.length > 0 && (
+              <div className="mt-4 space-y-2.5">
+                {auditReport.flagged_claims.map((fc, i) => (
+                  <div
+                    key={`${fc.sentence_index}-${fc.reason_code}-${i}`}
+                    className="border border-vermilion/45 bg-vermilion/5 p-3.5 text-sm"
+                  >
+                    <div className="flex items-center gap-2 font-mono text-xs font-semibold text-vermilion">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        Sentence #{fc.sentence_index + 1} · {fc.reason_code}
                       </span>
                     </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-[11px] text-ink">
-                        {b.evidence_table}#{b.evidence_id}
-                      </span>
-                      <EvidenceClassificationPill status={b.evidence_classification} />
-                    </div>
-                    <p className="mt-1.5 text-graphite">“{b.text_span}”</p>
-                    {srcUrl && (
+                    <p className="mt-1 text-sm text-ink">{fc.message}</p>
+                    <p className="mt-1 text-xs italic text-graphite">&ldquo;{fc.text_span}&rdquo;</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <p className="mt-4 text-xs leading-relaxed text-graphite">
+              {auditReport?.traceability_note}
+            </p>
+          </section>
+
+          {/* Expandable Annotations / Evidence Margin Ledger */}
+          <section className="border border-rule bg-paper p-5 sm:p-6">
+            <div className="flex items-center justify-between border-b border-rule pb-3">
+              <h3 className="font-serif text-xl font-medium text-ink">
+                Cited Sources ({letter.claim_bindings.length})
+              </h3>
+              <span className="text-xs text-graphite">Sentence-by-sentence</span>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {letter.claim_bindings.map((b) => (
+                <div
+                  key={`${b.claim_id}-${b.sentence_index}`}
+                  className={`border p-3.5 text-sm ${
+                    b.attribution_status === 'valid'
+                      ? 'border-rule bg-cardstock/30'
+                      : 'border-vermilion/50 bg-vermilion/5'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-semibold text-vermilion">
+                      [E{b.sentence_index + 1}]
+                    </span>
+                    <span
+                      className={`font-mono text-xs uppercase ${
+                        b.attribution_status === 'valid' ? 'text-evidence' : 'text-vermilion'
+                      }`}
+                    >
+                      {b.attribution_status}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-sm italic leading-relaxed text-ink">
+                    &ldquo;{b.text_span}&rdquo;
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-graphite">
+                    <EvidenceClassificationPill status={b.evidence_classification} />
+                    {typeof b.bound_snapshot?.source_url === 'string' && (
                       <a
-                        href={srcUrl}
+                        href={b.bound_snapshot.source_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="mt-1.5 inline-flex items-center gap-1 font-mono text-[11px] text-vermilion hover:underline"
+                        className="inline-flex items-center gap-1 font-medium text-vermilion hover:underline"
                       >
-                        Verify Source <ExternalLink className="h-3 w-3" />
+                        Verify source <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
 
-            {/* Bind / Rebind Claim Form */}
-            <form onSubmit={(e) => void handleBindClaim(e)} className="border-t border-rule pt-3 space-y-2">
-              <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-ink">
+            {/* Progressive Disclosure: Rebind Sentence to Another Source */}
+            <details className="mt-4 border-t border-rule pt-4">
+              <summary className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-graphite hover:text-ink">
                 <Link2 className="h-3.5 w-3.5" />
-                Bind / Rebind Sentence to Evidence
-              </div>
-              <div className="grid gap-2 sm:grid-cols-3">
+                Attach a sentence to a different source
+              </summary>
+              <form onSubmit={handleBindClaim} className="mt-3 space-y-2.5">
                 <select
-                  aria-label="Sentence to bind"
                   value={bindSentenceIdx}
                   onChange={(e) => setBindSentenceIdx(Number(e.target.value))}
-                  className="border border-rule bg-cardstock/40 px-2 py-1.5 text-xs"
+                  className="w-full border border-rule bg-cardstock/40 px-3 py-2 text-xs"
                 >
-                  {sentences.map((_, idx) => (
+                  {sentences.map((s, idx) => (
                     <option key={idx} value={idx}>
-                      Sentence #{idx + 1}
+                      Sentence #{idx + 1}: {s.slice(0, 48)}…
                     </option>
                   ))}
                 </select>
                 <select
-                  aria-label="Evidence record"
                   value={bindEvidenceKey}
                   onChange={(e) => setBindEvidenceKey(e.target.value)}
-                  className="border border-rule bg-cardstock/40 px-2 py-1.5 text-xs sm:col-span-2"
+                  className="w-full border border-rule bg-cardstock/40 px-3 py-2 text-xs"
                 >
                   {evidenceOptions.map((opt) => (
                     <option key={opt.key} value={opt.key}>
@@ -666,50 +627,35 @@ export function LetterRoomPage() {
                     </option>
                   ))}
                 </select>
-              </div>
-              <button
-                type="submit"
-                disabled={!bindEvidenceKey || isDirty}
-                className="w-full border border-ink bg-cardstock px-3 py-1.5 font-mono text-xs uppercase text-ink hover:bg-ink hover:text-paper disabled:opacity-40"
-              >
-                Bind Claim &amp; Re-Audit
-              </button>
-            </form>
-          </div>
+                <button
+                  type="submit"
+                  className="w-full border border-ink bg-paper py-2 text-xs font-medium text-ink hover:bg-ink hover:text-paper"
+                >
+                  Link Source &amp; Re-Check
+                </button>
+              </form>
+            </details>
+          </section>
 
-          {/* Explicit Human Review Sign-Off */}
-          <div className="border border-ink bg-cardstock p-4 space-y-2.5">
-            <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-ink">
-              <ShieldCheck className="h-4 w-4 text-vermilion" />
-              Mandatory Human Review Sign-Off
+          {/* Mandatory Human Sign-Off */}
+          <section className="border border-ink/25 bg-cardstock/60 p-5">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-vermilion">
+              <ShieldCheck className="h-4 w-4" />
+              Final Personal Check
             </div>
-            <p className="text-xs text-graphite">
-              Confirm that you inspected every cited source and verified that each sentence matches
-              your real work and the company’s public record.
-            </p>
-            <label className="flex cursor-pointer items-start gap-2.5 text-xs font-medium text-ink">
+            <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-ink">
               <input
                 type="checkbox"
                 checked={letter.human_reviewed}
-                disabled={
-                  isDirty ||
-                  (!letter.human_reviewed &&
-                    (!auditReport?.all_claims_bound || (auditReport?.flagged_claims.length ?? 0) > 0))
-                }
                 onChange={(e) => void handleHumanReviewToggle(e.target.checked)}
-                className="mt-0.5 accent-evidence"
+                className="mt-1 h-4 w-4 accent-evidence"
               />
               <span>
-                I have reviewed all bound claims and confirm this draft accurately reflects cited
-                sources.
+                I have read every cited source and confirmed this draft accurately reflects my real
+                work and the company&apos;s public record.
               </span>
             </label>
-            {letter.human_reviewed_at && (
-              <div className="font-mono text-[10px] text-evidence">
-                Signed off: {new Date(letter.human_reviewed_at).toLocaleString()}
-              </div>
-            )}
-          </div>
+          </section>
         </aside>
       </div>
     </div>

@@ -6,19 +6,19 @@ const RESEARCH_STATUS_META: Record<
   { label: string; className: string }
 > = {
   thesis_supported: {
-    label: 'Thesis Supported',
-    className: 'border-evidence/40 bg-evidence/10 text-evidence',
+    label: 'Strong match & timely signal',
+    className: 'border-evidence/35 bg-evidence/10 text-evidence',
   },
   incomplete_evidence: {
-    label: 'Incomplete Evidence',
-    className: 'border-ochre/40 bg-ochre/10 text-ochre',
+    label: 'Needs stronger proof or date',
+    className: 'border-ochre/35 bg-ochre/10 text-ochre',
   },
   signal_stale_warning: {
-    label: 'Stale Signal',
-    className: 'border-vermilion/40 bg-vermilion/10 text-vermilion',
+    label: 'Older company signal',
+    className: 'border-vermilion/35 bg-vermilion/10 text-vermilion',
   },
   discoverable: {
-    label: 'Discoverable',
+    label: 'Early discovery',
     className: 'border-rule bg-cardstock text-graphite',
   },
 };
@@ -27,7 +27,7 @@ export function ResearchStatusBadge({ status }: { status: ResearchStatus }) {
   const meta = RESEARCH_STATUS_META[status] ?? RESEARCH_STATUS_META.discoverable;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 border px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider ${meta.className}`}
+      className={`inline-flex items-center gap-1.5 border px-2.5 py-0.5 font-sans text-xs font-medium ${meta.className}`}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
       {meta.label}
@@ -37,24 +37,24 @@ export function ResearchStatusBadge({ status }: { status: ResearchStatus }) {
 
 const EVIDENCE_LABELS: Record<string, { label: string; className: string }> = {
   externally_corroborated: {
-    label: 'Externally Corroborated',
-    className: 'border-evidence/45 bg-evidence/10 text-evidence',
+    label: 'Externally Verified Link',
+    className: 'border-evidence/40 bg-evidence/10 text-evidence',
   },
   source_reviewed: {
     label: 'Source Reviewed',
-    className: 'border-evidence/45 bg-evidence/10 text-evidence',
+    className: 'border-evidence/40 bg-evidence/10 text-evidence',
   },
   publicly_sourced: {
-    label: 'Publicly Sourced',
-    className: 'border-ink/25 bg-cardstock text-ink',
+    label: 'Public Source',
+    className: 'border-ink/20 bg-cardstock text-ink',
   },
   candidate_confirmed: {
-    label: 'Candidate Confirmed (Self-Reported)',
-    className: 'border-ochre/45 bg-ochre/10 text-ochre',
+    label: 'Confirmed by You',
+    className: 'border-evidence/35 bg-evidence/5 text-evidence',
   },
   candidate_provided: {
-    label: 'Candidate Provided (Unreviewed)',
-    className: 'border-rule bg-paper text-graphite',
+    label: 'Needs Your Review',
+    className: 'border-ochre/40 bg-ochre/10 text-ochre',
   },
 };
 
@@ -65,7 +65,7 @@ export function EvidenceClassificationPill({ status }: { status: string }) {
   };
   return (
     <span
-      className={`inline-flex items-center border px-2 py-0.5 font-mono text-[11px] ${meta.className}`}
+      className={`inline-flex items-center border px-2.5 py-0.5 font-sans text-xs font-medium ${meta.className}`}
     >
       {meta.label}
     </span>
@@ -77,16 +77,16 @@ const EMAIL_READINESS_META: Record<
   { label: string; className: string }
 > = {
   ready_for_candidate_test_send: {
-    label: 'Ready for Candidate Test Send',
-    className: 'border-evidence/50 bg-evidence/10 text-evidence',
+    label: 'Ready for Test Email',
+    className: 'border-evidence/45 bg-evidence/10 text-evidence',
   },
   review_required: {
-    label: 'Human Review Required',
-    className: 'border-ochre/50 bg-ochre/10 text-ochre',
+    label: 'Review Required Before Sending',
+    className: 'border-ochre/45 bg-ochre/10 text-ochre',
   },
   draft_only: {
-    label: 'Draft Only (Gated)',
-    className: 'border-vermilion/45 bg-vermilion/10 text-vermilion',
+    label: 'Draft Mode (Ready to Copy / Export)',
+    className: 'border-rule bg-cardstock text-ink',
   },
 };
 
@@ -94,12 +94,12 @@ export function EmailReadinessBadge({ status }: { status: EmailReadinessStatus }
   const meta = EMAIL_READINESS_META[status] ?? EMAIL_READINESS_META.draft_only;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 border px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider ${meta.className}`}
+      className={`inline-flex items-center gap-1.5 border px-3 py-1 font-sans text-xs font-medium ${meta.className}`}
     >
       {status === 'ready_for_candidate_test_send' ? (
-        <CheckCircle2 className="h-3.5 w-3.5" />
+        <CheckCircle2 className="h-3.5 w-3.5 text-evidence" />
       ) : (
-        <AlertTriangle className="h-3.5 w-3.5" />
+        <AlertTriangle className="h-3.5 w-3.5 text-ochre" />
       )}
       {meta.label}
     </span>
@@ -107,16 +107,16 @@ export function EmailReadinessBadge({ status }: { status: EmailReadinessStatus }
 }
 
 const WARNING_DESCRIPTIONS: Record<string, string> = {
-  NO_FOUNDER_EMAIL_ON_RECORD: 'No public founder email',
+  NO_FOUNDER_EMAIL_ON_RECORD: 'No public founder email listed',
   EMAIL_OWNERSHIP_UNCONFIRMED: 'Email ownership unconfirmed',
-  NO_EXPLICIT_HIRING_SOURCE: 'No hiring source (conversation signal only)',
-  NO_DATED_WHY_NOW_SIGNAL: 'No dated Why Now signal',
-  UNDATED_SIGNAL_EXCLUDED: 'Undated signal excluded from Why Now',
-  STALE_SIGNAL_WARNING: 'Latest signal is older than 90 days',
-  FUTURE_SIGNAL_DATE_EXCLUDED: 'Future-dated signal excluded',
-  NO_CONCRETE_SHIPPED_PROOF: 'No shipped project/experience proof',
-  MISSING_CANDIDATE_INTERESTS: 'Candidate interests missing',
-  MISSING_GOAL_CONTEXT: 'Candidate goals missing',
+  NO_EXPLICIT_HIRING_SOURCE: 'Conversation opportunity (no open role listed)',
+  NO_DATED_WHY_NOW_SIGNAL: 'No dated recent signal',
+  UNDATED_SIGNAL_EXCLUDED: 'Undated update excluded from timing score',
+  STALE_SIGNAL_WARNING: 'Latest dated update is over 90 days old',
+  FUTURE_SIGNAL_DATE_EXCLUDED: 'Future-dated item excluded',
+  NO_CONCRETE_SHIPPED_PROOF: 'Add a matching project or role to strengthen this match',
+  MISSING_CANDIDATE_INTERESTS: 'Add your interests in My Profile to personalize',
+  MISSING_GOAL_CONTEXT: 'Add your career goals in My Profile',
 };
 
 export function WarningChip({ code }: { code: string }) {
@@ -124,9 +124,9 @@ export function WarningChip({ code }: { code: string }) {
   return (
     <span
       title={code}
-      className="inline-flex items-center gap-1 border border-ochre/35 bg-ochre/5 px-2 py-0.5 font-mono text-[11px] text-ochre"
+      className="inline-flex items-center gap-1.5 border border-ochre/30 bg-ochre/5 px-2.5 py-0.5 font-sans text-xs text-ochre"
     >
-      <Info className="h-3 w-3 shrink-0" />
+      <Info className="h-3.5 w-3.5 shrink-0" />
       {label}
     </span>
   );
@@ -150,15 +150,15 @@ export function FounderInitialsMonogram({
 
   const sizeClass =
     size === 'lg'
-      ? 'h-14 w-14 text-xl'
+      ? 'h-16 w-16 text-2xl'
       : size === 'sm'
-        ? 'h-8 w-8 text-xs'
-        : 'h-11 w-11 text-sm';
+        ? 'h-9 w-9 text-xs'
+        : 'h-12 w-12 text-base';
 
   return (
     <div
       aria-hidden="true"
-      className={`${sizeClass} flex shrink-0 items-center justify-center border border-ink/30 bg-cardstock font-serif font-semibold tracking-wider text-ink`}
+      className={`${sizeClass} flex shrink-0 items-center justify-center border border-ink/25 bg-cardstock font-serif font-semibold tracking-wider text-ink`}
     >
       {initials}
     </div>
@@ -176,9 +176,9 @@ export function ErrorBanner({
   return (
     <div
       role="alert"
-      className="mb-4 flex items-start justify-between gap-3 border border-vermilion bg-vermilion/10 px-4 py-3 text-sm text-vermilion"
+      className="mb-6 flex items-start justify-between gap-3 border border-vermilion bg-vermilion/10 px-4 py-3 text-sm text-vermilion"
     >
-      <div className="flex items-start gap-2">
+      <div className="flex items-start gap-2.5">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
         <span>{message}</span>
       </div>
@@ -198,11 +198,11 @@ export function ErrorBanner({
 
 export function LoadingSkeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="space-y-3" aria-busy="true" aria-label="Loading research data">
+    <div className="space-y-4" aria-busy="true" aria-label="Loading research workspace">
       {Array.from({ length: rows }).map((_, idx) => (
         <div
           key={idx}
-          className="h-16 animate-pulse border border-rule bg-cardstock/70"
+          className="h-20 animate-pulse border border-rule bg-cardstock/70"
         />
       ))}
     </div>

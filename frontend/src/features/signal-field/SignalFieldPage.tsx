@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Filter, Search } from 'lucide-react';
+import { ArrowRight, HelpCircle, RefreshCw, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   LoadingSkeleton,
@@ -21,9 +21,9 @@ export function SignalFieldPage() {
   const [sectorFilter, setSectorFilter] = useState('');
   const [stageFilter, setStageFilter] = useState('');
   const [cityFilter, setCityFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStartupId, setSelectedStartupId] = useState<number | null>(null);
+  const [showScoreGuide, setShowScoreGuide] = useState(false);
 
   const sectors = useMemo(
     () => Array.from(new Set(matches.map((m) => m.startup.sector))).sort(),
@@ -44,14 +44,13 @@ export function SignalFieldPage() {
       if (sectorFilter && m.startup.sector !== sectorFilter) return false;
       if (stageFilter && m.startup.stage !== stageFilter) return false;
       if (cityFilter && m.startup.city !== cityFilter) return false;
-      if (statusFilter && m.research_status !== statusFilter) return false;
       if (q) {
         const hay = `${m.founder.full_name} ${m.founder.role} ${m.startup.name} ${m.startup.sector} ${m.why_them_summary} ${m.why_me_summary}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [matches, sectorFilter, stageFilter, cityFilter, statusFilter, searchQuery]);
+  }, [matches, sectorFilter, stageFilter, cityFilter, searchQuery]);
 
   const selectedStartupMatches = useMemo(() => {
     if (selectedStartupId === null) return [];
@@ -70,72 +69,123 @@ export function SignalFieldPage() {
 
   if (!activeCandidate) {
     return (
-      <div className="border border-rule bg-cardstock p-8 text-center">
-        <h1 className="font-serif text-2xl font-medium">Signal Field Requires a Candidate Profile</h1>
-        <p className="mt-2 text-sm text-graphite">
-          Upload a PDF CV or load the synthetic test fixtures in Identity Lab to compute real
-          Contribution Potential vs. Signal Freshness coordinates.
+      <div className="mx-auto max-w-xl border border-rule bg-cardstock/50 p-10 text-center">
+        <h1 className="font-serif text-3xl font-medium text-ink">
+          Start with your background first
+        </h1>
+        <p className="mt-3 text-base leading-relaxed text-graphite">
+          Upload your resume or pick a sample profile in My Profile so we can rank Indian startups
+          and founders around your real work.
         </p>
         <Link
           to="/identity"
-          className="mt-4 inline-block border border-vermilion bg-vermilion px-4 py-2 font-mono text-xs uppercase tracking-wider text-paper"
+          className="mt-6 inline-block bg-vermilion px-6 py-3 text-sm font-medium text-paper hover:bg-ink"
         >
-          Go to Identity Lab
+          Go to My Profile
         </Link>
       </div>
     );
   }
 
+  const primaryPreview = selectedStartupMatches[0];
+
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col gap-3 border-b border-rule pb-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <span className="font-mono text-[11px] uppercase tracking-widest text-vermilion">
-            02 · Signal Field
-          </span>
-          <h1 className="mt-1 font-serif text-3xl font-medium tracking-tight">
-            Opportunity Intelligence Map
+    <div className="space-y-8">
+      {/* Header */}
+      <header className="flex flex-col gap-4 border-b border-rule pb-6 md:flex-row md:items-end md:justify-between">
+        <div className="max-w-2xl">
+          <div className="font-mono text-xs uppercase tracking-[0.18em] text-vermilion">
+            Discover · Signal Field
+          </div>
+          <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight text-ink sm:text-[42px]">
+            Find founders worth knowing
           </h1>
-          <p className="mt-1 text-sm text-graphite">
-            Ranked landscape for <strong>{activeCandidate.full_name}</strong> against curated Indian
-            startups &amp; founders. Reference date:{' '}
-            <span className="font-mono text-xs">{matches[0]?.reference_date ?? '2026-12-05'}</span>.
+          <p className="mt-2.5 text-base leading-relaxed text-graphite sm:text-lg">
+            Explore startups where your experience could matter, and see which opportunities have a
+            timely reason to reach out.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void recalculateMatches(activeCandidate.id)}
-          disabled={loadingMatches}
-          className="border border-ink bg-cardstock px-3 py-2 font-mono text-xs uppercase tracking-wider text-ink hover:bg-ink hover:text-paper disabled:opacity-50"
-        >
-          {loadingMatches ? 'Calculating…' : 'Recalculate All Theses'}
-        </button>
-      </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setShowScoreGuide((v) => !v)}
+            aria-expanded={showScoreGuide}
+            className="inline-flex items-center gap-1.5 border border-rule bg-paper px-3.5 py-2 text-xs font-medium text-ink hover:border-ink"
+          >
+            <HelpCircle className="h-4 w-4 text-vermilion" />
+            How scores work
+          </button>
 
-      {/* Filters Toolbar */}
+          <button
+            type="button"
+            onClick={() => void recalculateMatches(activeCandidate.id)}
+            disabled={loadingMatches}
+            className="inline-flex items-center gap-1.5 border border-ink bg-cardstock px-4 py-2 text-xs font-medium text-ink hover:bg-ink hover:text-paper disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingMatches ? 'animate-spin' : ''}`} />
+            {loadingMatches ? 'Updating…' : 'Refresh matches'}
+          </button>
+        </div>
+      </header>
+
+      {/* Explanatory Score Tooltip / Guide */}
+      {showScoreGuide && (
+        <section
+          aria-label="Score explanation"
+          className="grid gap-5 border border-ink/20 bg-cardstock/65 p-5 sm:grid-cols-3 sm:p-6"
+        >
+          <div>
+            <div className="text-sm font-semibold text-ink">
+              Vertical Axis · How well you could contribute
+            </div>
+            <p className="mt-1.5 text-sm leading-relaxed text-graphite">
+              Combines how closely a startup&apos;s work aligns with your goals (Why Them) and how
+              well your shipped projects or work roles match their stack (Why Me).
+            </p>
+          </div>
+          <div>
+            <div className="text-sm font-semibold text-ink">
+              Horizontal Axis · Signal freshness
+            </div>
+            <p className="mt-1.5 text-sm leading-relaxed text-graphite">
+              Reflects how recently the company shared a dated product launch, release, hiring role,
+              or funding update (Why Now). Undated updates never inflate freshness.
+            </p>
+          </div>
+          <div>
+            <div className="text-sm font-semibold text-ink">
+              Overall Match (0–100)
+            </div>
+            <p className="mt-1.5 text-sm leading-relaxed text-graphite">
+              Weights your concrete project fit highest, followed by shared interest and timely news,
+              evaluated reproducibly against reference date{' '}
+              <span className="font-mono text-xs">{matches[0]?.reference_date ?? '2026-12-05'}</span>.
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* Calm Filter Bar */}
       <section
-        aria-label="Signal Field Filters"
-        className="grid gap-3 border border-rule bg-cardstock p-4 sm:grid-cols-2 lg:grid-cols-6"
+        aria-label="Filter opportunities"
+        className="grid gap-3 border border-rule bg-cardstock/45 p-4 sm:grid-cols-2 lg:grid-cols-4"
       >
-        <div className="relative lg:col-span-2">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-graphite" />
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-graphite" />
           <input
-            type="search"
-            aria-label="Search founders and companies"
+            type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search founder, startup, or stack…"
-            className="w-full border border-rule bg-paper py-1.5 pl-8 pr-3 text-sm"
+            placeholder="Search startup, founder, or skill…"
+            className="w-full border border-rule bg-paper py-2 pl-9 pr-3 text-sm"
           />
         </div>
 
         <select
-          aria-label="Filter by sector"
           value={sectorFilter}
           onChange={(e) => setSectorFilter(e.target.value)}
-          className="border border-rule bg-paper px-2.5 py-1.5 text-sm"
+          className="border border-rule bg-paper px-3 py-2 text-sm"
         >
           <option value="">All Sectors</option>
           {sectors.map((s) => (
@@ -146,10 +196,9 @@ export function SignalFieldPage() {
         </select>
 
         <select
-          aria-label="Filter by stage"
           value={stageFilter}
           onChange={(e) => setStageFilter(e.target.value)}
-          className="border border-rule bg-paper px-2.5 py-1.5 text-sm"
+          className="border border-rule bg-paper px-3 py-2 text-sm"
         >
           <option value="">All Stages</option>
           {stages.map((s) => (
@@ -160,10 +209,9 @@ export function SignalFieldPage() {
         </select>
 
         <select
-          aria-label="Filter by city"
           value={cityFilter}
           onChange={(e) => setCityFilter(e.target.value)}
-          className="border border-rule bg-paper px-2.5 py-1.5 text-sm"
+          className="border border-rule bg-paper px-3 py-2 text-sm"
         >
           <option value="">All Cities</option>
           {cities.map((c) => (
@@ -172,231 +220,178 @@ export function SignalFieldPage() {
             </option>
           ))}
         </select>
-
-        <div className="flex gap-1.5">
-          <select
-            aria-label="Filter by research status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full border border-rule bg-paper px-2.5 py-1.5 text-sm"
-          >
-            <option value="">All Statuses</option>
-            <option value="thesis_supported">Thesis Supported</option>
-            <option value="incomplete_evidence">Incomplete Evidence</option>
-            <option value="signal_stale_warning">Stale Signal</option>
-            <option value="discoverable">Discoverable</option>
-          </select>
-          {(sectorFilter || stageFilter || cityFilter || statusFilter || searchQuery) && (
-            <button
-              type="button"
-              onClick={() => {
-                setSectorFilter('');
-                setStageFilter('');
-                setCityFilter('');
-                setStatusFilter('');
-                setSearchQuery('');
-              }}
-              title="Reset filters"
-              className="border border-rule bg-paper px-2 text-graphite hover:text-ink"
-            >
-              <Filter className="h-4 w-4" />
-            </button>
-          )}
-        </div>
       </section>
 
+      {/* Main Two-Column Map + Selected Startup Preview */}
       {loadingMatches ? (
         <LoadingSkeleton rows={4} />
-      ) : filteredMatches.length === 0 ? (
-        <div className="border border-dashed border-rule bg-cardstock/50 p-8 text-center text-sm text-graphite">
-          No founder matches satisfy the current filters. Clear filters to inspect all curated
-          Indian startups.
-        </div>
       ) : (
-        <>
-          {/* Asymmetric Split: Interactive Signal Field (Left 8) + Selected Thesis Preview (Right 4) */}
-          <section className="grid gap-6 lg:grid-cols-12">
-            <div className="lg:col-span-8">
-              <SignalFieldPlot
-                matches={filteredMatches}
-                selectedStartupId={selectedStartupId}
-                onSelectStartup={(pt: PlottedStartupPoint) => setSelectedStartupId(pt.startupId)}
-              />
-            </div>
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-8">
+            <SignalFieldPlot
+              matches={filteredMatches}
+              selectedStartupId={selectedStartupId}
+              onSelectStartup={(pt: PlottedStartupPoint) => setSelectedStartupId(pt.startupId)}
+            />
+          </div>
 
-            {/* Right Thesis Margin Preview */}
-            <aside className="border border-rule bg-cardstock p-5 lg:col-span-4">
-              <div className="font-mono text-[11px] uppercase tracking-widest text-vermilion">
-                Thesis Margin Preview
-              </div>
-              {selectedStartupMatches.length === 0 ? (
-                <p className="mt-3 text-sm text-graphite">
-                  Click any node on the Signal Field to inspect its Three-Why Thesis and linked
-                  founders.
-                </p>
-              ) : (
-                <div className="mt-3 space-y-4">
-                  {(() => {
-                    const top = selectedStartupMatches[0];
-                    return (
-                      <>
-                        <div className="border-b border-rule pb-3">
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-serif text-2xl font-medium">{top.startup.name}</h3>
-                            <span className="font-mono text-lg font-semibold tabular-nums text-ink">
-                              {top.overall_rank_score.toFixed(1)}
-                            </span>
-                          </div>
-                          <p className="mt-1 text-xs text-graphite">
-                            {top.startup.sector} · {top.startup.stage} · {top.startup.city}
-                          </p>
-                          <div className="mt-2">
-                            <ResearchStatusBadge status={top.research_status} />
-                          </div>
-                        </div>
-
-                        <div className="space-y-2.5 text-xs">
-                          <div>
-                            <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
-                              Why Them ({top.why_them_score.toFixed(1)}/100)
-                            </div>
-                            <p className="mt-0.5 text-ink">{top.why_them_summary}</p>
-                          </div>
-                          <div>
-                            <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
-                              Why Me ({top.why_me_score.toFixed(1)}/100)
-                            </div>
-                            <p className="mt-0.5 text-ink">{top.why_me_summary}</p>
-                          </div>
-                          <div>
-                            <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
-                              Why Now ({top.why_now_score.toFixed(1)}/100)
-                            </div>
-                            <p className="mt-0.5 text-ink">{top.why_now_summary}</p>
-                          </div>
-                        </div>
-
-                        {top.evidence_warnings.length > 0 && (
-                          <div className="flex flex-wrap gap-1 border-t border-rule pt-3">
-                            {top.evidence_warnings.map((w) => (
-                              <WarningChip key={w} code={w} />
-                            ))}
-                          </div>
-                        )}
-
-                        <div className="space-y-2 border-t border-rule pt-3">
-                          <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
-                            Open Founder Dossier
-                          </div>
-                          {selectedStartupMatches.map((fm) => (
-                            <Link
-                              key={fm.founder.id}
-                              to={`/founders/${fm.founder.id}`}
-                              className="flex items-center justify-between border border-ink/25 bg-paper px-3 py-2 text-xs transition-colors hover:border-vermilion hover:text-vermilion"
-                            >
-                              <div>
-                                <span className="font-medium text-ink">{fm.founder.full_name}</span>
-                                <span className="ml-1.5 text-graphite">· {fm.founder.role}</span>
-                              </div>
-                              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                            </Link>
-                          ))}
-                        </div>
-                      </>
-                    );
-                  })()}
+          <aside className="flex flex-col justify-between border border-rule bg-cardstock/45 p-6 lg:col-span-4">
+            {primaryPreview ? (
+              <div className="space-y-5">
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-medium text-graphite">Selected Opportunity</div>
+                      <h2 className="mt-1 font-serif text-2xl font-medium text-ink">
+                        {primaryPreview.startup.name}
+                      </h2>
+                      <p className="mt-0.5 text-sm text-graphite">
+                        {primaryPreview.startup.sector} · {primaryPreview.startup.stage} ·{' '}
+                        {primaryPreview.startup.city}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-mono text-2xl font-semibold tabular-nums text-vermilion">
+                        {primaryPreview.overall_rank_score.toFixed(1)}
+                      </div>
+                      <div className="text-xs text-graphite">Match score</div>
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <ResearchStatusBadge status={primaryPreview.research_status} />
+                  </div>
                 </div>
-              )}
-            </aside>
-          </section>
 
-          {/* Ranked Founder Matches Index Table */}
-          <section className="border border-rule bg-paper">
-            <div className="flex items-center justify-between border-b border-rule bg-cardstock px-4 py-3">
-              <div>
-                <h2 className="font-serif text-xl font-medium">
-                  Ranked Founder Matches Index ({filteredMatches.length})
-                </h2>
-                <p className="text-xs text-graphite">
-                  Individual people ranked by Three-Why evidence — click any row to inspect their
-                  Dossier.
-                </p>
-              </div>
-              <Link
-                to="/founders"
-                className="font-mono text-xs uppercase tracking-wider text-vermilion hover:underline"
-              >
-                Full People View →
-              </Link>
-            </div>
+                <div className="space-y-4 border-t border-rule pt-4 text-sm leading-relaxed">
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
+                      Why them
+                    </div>
+                    <p className="mt-1 text-ink">{primaryPreview.why_them_summary}</p>
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
+                      Your proof
+                    </div>
+                    <p className="mt-1 text-ink">{primaryPreview.why_me_summary}</p>
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
+                      Why now
+                    </div>
+                    <p className="mt-1 text-ink">{primaryPreview.why_now_summary}</p>
+                  </div>
+                </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-rule bg-cardstock/50 font-mono text-[11px] uppercase tracking-wider text-graphite">
-                    <th className="px-4 py-2.5">Rank</th>
-                    <th className="px-4 py-2.5">Founder &amp; Role</th>
-                    <th className="px-4 py-2.5">Startup</th>
-                    <th className="px-4 py-2.5 text-right">Overall</th>
-                    <th className="px-4 py-2.5 text-right">Why Them</th>
-                    <th className="px-4 py-2.5 text-right">Why Me</th>
-                    <th className="px-4 py-2.5 text-right">Why Now</th>
-                    <th className="px-4 py-2.5">Top Relevance &amp; Warnings</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-rule">
-                  {filteredMatches.map((m, idx) => (
-                    <tr
-                      key={m.thesis_id}
-                      className="transition-colors hover:bg-cardstock/60"
+                {primaryPreview.evidence_warnings.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 border-t border-rule pt-3">
+                    {primaryPreview.evidence_warnings.slice(0, 2).map((w) => (
+                      <WarningChip key={w} code={w} />
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-2 border-t border-rule pt-4">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
+                    Founders to know
+                  </div>
+                  {selectedStartupMatches.map((m) => (
+                    <Link
+                      key={m.founder.id}
+                      to={`/founders/${m.founder.id}`}
+                      className="flex items-center justify-between border border-rule bg-paper px-3.5 py-2.5 text-sm transition-colors hover:border-vermilion"
                     >
-                      <td className="px-4 py-3 font-mono text-xs tabular-nums text-graphite">
-                        #{idx + 1}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Link
-                          to={`/founders/${m.founder.id}`}
-                          className="font-medium text-ink hover:text-vermilion hover:underline"
-                        >
-                          {m.founder.full_name}
-                        </Link>
-                        <div className="text-xs text-graphite">{m.founder.role}</div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-ink">{m.startup.name}</div>
-                        <div className="text-xs text-graphite">
-                          {m.startup.stage} · {m.startup.city}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-sm font-semibold tabular-nums text-ink">
-                        {m.overall_rank_score.toFixed(1)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-graphite">
-                        {m.why_them_score.toFixed(1)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-graphite">
-                        {m.why_me_score.toFixed(1)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-graphite">
-                        {m.why_now_score.toFixed(1)}
-                      </td>
-                      <td className="max-w-md px-4 py-3">
-                        <p className="text-xs text-ink">{m.why_me_summary}</p>
-                        <div className="mt-1.5 flex flex-wrap gap-1">
-                          <ResearchStatusBadge status={m.research_status} />
-                          {m.evidence_warnings.slice(0, 2).map((w) => (
-                            <WarningChip key={w} code={w} />
-                          ))}
-                        </div>
-                      </td>
-                    </tr>
+                      <div>
+                        <span className="font-medium text-ink">{m.founder.full_name}</span>
+                        <span className="ml-2 text-xs text-graphite">{m.founder.role}</span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-vermilion">
+                        View research
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </span>
+                    </Link>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-graphite">
+                Select any company circle on the map to inspect its founders and reasons to reach
+                out.
+              </p>
+            )}
+          </aside>
+        </div>
       )}
+
+      {/* Ranked Founder Matches Immediately Accessible Below */}
+      <section className="space-y-4 border-t border-rule pt-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-2xl font-medium text-ink sm:text-[28px]">
+              Ranked founder matches ({filteredMatches.length})
+            </h2>
+            <p className="mt-1 text-sm text-graphite sm:text-base">
+              Ordered by your project relevance, shared direction, and latest dated company signals.
+            </p>
+          </div>
+          <Link
+            to="/founders"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-vermilion hover:underline"
+          >
+            Open detailed founder list
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+
+        <div className="divide-y divide-rule border border-rule bg-paper">
+          {filteredMatches.map((m, idx) => (
+            <div
+              key={m.thesis_id}
+              className="flex flex-col justify-between gap-4 p-5 transition-colors hover:bg-cardstock/35 md:flex-row md:items-center"
+            >
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-baseline gap-2.5">
+                  <span className="font-mono text-xs text-graphite">#{idx + 1}</span>
+                  <Link
+                    to={`/founders/${m.founder.id}`}
+                    className="font-serif text-xl font-medium text-ink hover:text-vermilion"
+                  >
+                    {m.founder.full_name}
+                  </Link>
+                  <span className="text-sm text-graphite">
+                    {m.founder.role} · <strong className="font-medium text-ink">{m.startup.name}</strong>
+                  </span>
+                  <span className="text-xs text-graphite">
+                    {m.startup.stage} · {m.startup.city}
+                  </span>
+                </div>
+
+                <p className="text-sm leading-relaxed text-ink/90">{m.why_me_summary}</p>
+                <p className="text-xs text-graphite">{m.why_now_summary}</p>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-5">
+                <div className="text-right">
+                  <div className="font-mono text-xl font-semibold tabular-nums text-ink">
+                    {m.overall_rank_score.toFixed(1)}
+                  </div>
+                  <div className="font-mono text-xs text-graphite">
+                    {Math.round(m.why_them_score)} / {Math.round(m.why_me_score)} /{' '}
+                    {Math.round(m.why_now_score)}
+                  </div>
+                </div>
+
+                <Link
+                  to={`/founders/${m.founder.id}`}
+                  className="border border-ink bg-paper px-4 py-2 text-sm font-medium text-ink hover:bg-ink hover:text-paper"
+                >
+                  View research
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

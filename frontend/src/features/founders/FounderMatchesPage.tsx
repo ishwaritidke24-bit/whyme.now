@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, ExternalLink, Mail, Search } from 'lucide-react';
+import { ArrowRight, ExternalLink, Search } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
@@ -21,7 +21,6 @@ export function FounderMatchesPage() {
   const [stage, setStage] = useState('');
   const [hiringOnly, setHiringOnly] = useState(false);
   const [emailOnly, setEmailOnly] = useState(false);
-  const [statusFilter, setStatusFilter] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('overall');
   const [draftingThesisId, setDraftingThesisId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -40,7 +39,6 @@ export function FounderMatchesPage() {
     const list = matches.filter((m) => {
       if (sector && m.startup.sector !== sector) return false;
       if (stage && m.startup.stage !== stage) return false;
-      if (statusFilter && m.research_status !== statusFilter) return false;
       if (hiringOnly && !m.startup.is_explicitly_hiring) return false;
       if (emailOnly && !m.founder.email_publicly_listed) return false;
       if (q) {
@@ -56,7 +54,7 @@ export function FounderMatchesPage() {
       if (sortBy === 'why_them') return b.why_them_score - a.why_them_score;
       return b.overall_rank_score - a.overall_rank_score;
     });
-  }, [matches, search, sector, stage, statusFilter, hiringOnly, emailOnly, sortBy]);
+  }, [matches, search, sector, stage, hiringOnly, emailOnly, sortBy]);
 
   const handleOpenLetterRoom = async (thesisId: number) => {
     setActionError(null);
@@ -65,7 +63,7 @@ export function FounderMatchesPage() {
       const letter = await api.generateLetter(thesisId);
       navigate(`/letters/${letter.id}`);
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.detail : 'Failed to generate draft.');
+      setActionError(err instanceof ApiError ? err.detail : 'Failed to prepare introduction.');
     } finally {
       setDraftingThesisId(null);
     }
@@ -77,70 +75,66 @@ export function FounderMatchesPage() {
 
   if (!activeCandidate) {
     return (
-      <div className="border border-rule bg-cardstock p-8 text-center">
-        <h1 className="font-serif text-2xl font-medium">No Active Candidate Selected</h1>
-        <p className="mt-2 text-sm text-graphite">
-          Onboard your CV or load synthetic test candidates in Identity Lab to rank individual
-          Indian startup founders.
+      <div className="mx-auto max-w-xl border border-rule bg-cardstock/50 p-10 text-center">
+        <h1 className="font-serif text-3xl font-medium text-ink">No Profile Selected</h1>
+        <p className="mt-3 text-base text-graphite">
+          Upload your resume or pick a sample profile in My Profile to discover ranked Indian
+          startup founders.
         </p>
         <Link
           to="/identity"
-          className="mt-4 inline-block border border-vermilion bg-vermilion px-4 py-2 font-mono text-xs uppercase tracking-wider text-paper"
+          className="mt-6 inline-block bg-vermilion px-6 py-3 text-sm font-medium text-paper hover:bg-ink"
         >
-          Open Identity Lab
+          Go to My Profile
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 border-b border-rule pb-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <span className="font-mono text-[11px] uppercase tracking-widest text-vermilion">
-            03 · Ranked Founder Matches
-          </span>
-          <h1 className="mt-1 font-serif text-3xl font-medium tracking-tight">
-            People Discovery &amp; Relevance Ranking
+    <div className="space-y-8">
+      {/* Page Header */}
+      <header className="flex flex-col gap-3 border-b border-rule pb-6 md:flex-row md:items-end md:justify-between">
+        <div className="max-w-2xl">
+          <div className="font-mono text-xs uppercase tracking-[0.18em] text-vermilion">
+            Discover · Founder Matches
+          </div>
+          <h1 className="mt-2 font-serif text-4xl font-medium tracking-tight text-ink sm:text-[42px]">
+            People worth reaching out to
           </h1>
-          <p className="mt-1 text-sm text-graphite">
-            Every result ranks a specific founder with their individual background, Three-Why
-            explanation, dated timing signal, and honest contact route.
+          <p className="mt-2.5 text-base leading-relaxed text-graphite sm:text-lg">
+            Each founder below is ranked by why their startup fits your focus, what concrete work
+            you bring, and what recent public news makes timing relevant.
           </p>
         </div>
         <div className="font-mono text-xs text-graphite">
-          Showing {filteredAndSorted.length} of {matches.length} curated founders
+          {filteredAndSorted.length} of {matches.length} founders
         </div>
-      </div>
+      </header>
 
       {actionError && (
-        <div className="border border-vermilion bg-vermilion/10 px-4 py-2 text-sm text-vermilion">
+        <div className="border border-vermilion bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
           {actionError}
         </div>
       )}
 
-      {/* Filter & Sort Controls */}
-      <section
-        aria-label="Founder Filters and Sorting"
-        className="space-y-3 border border-rule bg-cardstock p-4"
-      >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="relative lg:col-span-2">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-graphite" />
+      {/* Calm Filter & Sort Bar */}
+      <section className="space-y-3 border border-rule bg-cardstock/45 p-4">
+        <div className="grid gap-3 md:grid-cols-4">
+          <div className="relative md:col-span-2">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-graphite" />
             <input
-              type="search"
+              type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search founder name, background, or startup…"
-              className="w-full border border-rule bg-paper py-1.5 pl-8 pr-3 text-sm"
+              className="w-full border border-rule bg-paper py-2 pl-9 pr-3 text-sm"
             />
           </div>
-
           <select
-            aria-label="Filter founder sector"
             value={sector}
             onChange={(e) => setSector(e.target.value)}
-            className="border border-rule bg-paper px-2.5 py-1.5 text-sm"
+            className="border border-rule bg-paper px-3 py-2 text-sm"
           >
             <option value="">All Sectors</option>
             {sectors.map((s) => (
@@ -149,12 +143,23 @@ export function FounderMatchesPage() {
               </option>
             ))}
           </select>
-
           <select
-            aria-label="Filter founder stage"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortKey)}
+            className="border border-rule bg-paper px-3 py-2 text-sm"
+          >
+            <option value="overall">Sort: Best Overall Match</option>
+            <option value="why_me">Sort: Strongest Proof Fit</option>
+            <option value="why_now">Sort: Freshest Signal</option>
+            <option value="why_them">Sort: Closest Interest Fit</option>
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-5 pt-1 text-sm text-ink">
+          <select
             value={stage}
             onChange={(e) => setStage(e.target.value)}
-            className="border border-rule bg-paper px-2.5 py-1.5 text-sm"
+            className="border border-rule bg-paper px-3 py-1.5 text-xs"
           >
             <option value="">All Stages</option>
             {stages.map((s) => (
@@ -164,227 +169,145 @@ export function FounderMatchesPage() {
             ))}
           </select>
 
-          <select
-            aria-label="Sort founder matches"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortKey)}
-            className="border border-rule bg-paper px-2.5 py-1.5 text-sm"
-          >
-            <option value="overall">Sort: Overall Rank</option>
-            <option value="why_me">Sort: Why Me (Proof)</option>
-            <option value="why_now">Sort: Why Now (Signal)</option>
-            <option value="why_them">Sort: Why Them (Goals)</option>
-          </select>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4 text-xs text-ink">
-          <select
-            aria-label="Filter founder research status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="border border-rule bg-paper px-2.5 py-1 text-xs"
-          >
-            <option value="">All Readiness States</option>
-            <option value="thesis_supported">Thesis Supported</option>
-            <option value="incomplete_evidence">Incomplete Evidence</option>
-            <option value="signal_stale_warning">Stale Signal</option>
-            <option value="discoverable">Discoverable</option>
-          </select>
-
-          <label className="inline-flex items-center gap-1.5">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium">
             <input
               type="checkbox"
               checked={hiringOnly}
               onChange={(e) => setHiringOnly(e.target.checked)}
               className="accent-vermilion"
             />
-            <span>Explicitly hiring (with listed role)</span>
+            Verified open role listed
           </label>
 
-          <label className="inline-flex items-center gap-1.5">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium">
             <input
               type="checkbox"
               checked={emailOnly}
               onChange={(e) => setEmailOnly(e.target.checked)}
               className="accent-vermilion"
             />
-            <span>Public email listed</span>
+            Public email listed
           </label>
         </div>
       </section>
 
-      {/* Editorial Ranked People List */}
-      {filteredAndSorted.length === 0 ? (
-        <div className="border border-dashed border-rule bg-cardstock/40 p-8 text-center text-sm text-graphite">
-          No founders match your active filter combination.
-        </div>
-      ) : (
-        <div className="divide-y divide-rule border border-rule bg-paper">
-          {filteredAndSorted.map((match, idx) => {
-            const { founder, startup, primary_signal } = match;
-            const contactRoutes: string[] = [];
-            if (founder.email && founder.founder_ownership_confirmed) {
-              contactRoutes.push(`Confirmed email (${founder.email})`);
-            } else if (founder.email && founder.email_publicly_listed) {
-              contactRoutes.push(`Listed email (${founder.email}, owner unconfirmed)`);
-            }
-            if (founder.linkedin_url) contactRoutes.push('LinkedIn');
-            if (founder.x_url) contactRoutes.push('X / Twitter');
-            if (founder.github_url) contactRoutes.push('GitHub');
-
-            return (
-              <article
-                key={match.thesis_id}
-                className="grid gap-5 p-5 transition-colors hover:bg-cardstock/40 lg:grid-cols-12"
-              >
-                {/* Left Identity & Background (7 cols) */}
-                <div className="flex gap-4 lg:col-span-7">
-                  <div className="flex flex-col items-center gap-2">
-                    <span className="font-mono text-xs font-semibold tabular-nums text-vermilion">
-                      #{idx + 1}
-                    </span>
-                    <FounderInitialsMonogram name={founder.full_name} size="md" />
-                  </div>
-
+      {/* Scannable Founder Cards */}
+      <div className="space-y-5">
+        {filteredAndSorted.map((m, idx) => (
+          <article key={m.thesis_id} className="border border-rule bg-paper p-6 sm:p-7">
+            <div className="flex flex-col justify-between gap-6 lg:flex-row">
+              {/* Left: Founder Identity, Relevance & Three-Why */}
+              <div className="flex-1 space-y-4">
+                <div className="flex items-start gap-4">
+                  <FounderInitialsMonogram name={m.founder.full_name} size="md" />
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <div className="flex flex-wrap items-baseline gap-2.5">
+                      <span className="font-mono text-xs text-graphite">#{idx + 1}</span>
                       <Link
-                        to={`/founders/${founder.id}`}
-                        className="font-serif text-2xl font-medium text-ink hover:text-vermilion hover:underline"
+                        to={`/founders/${m.founder.id}`}
+                        className="font-serif text-2xl font-medium text-ink hover:text-vermilion"
                       >
-                        {founder.full_name}
+                        {m.founder.full_name}
                       </Link>
-                      <span className="text-sm text-graphite">
-                        {founder.role} · <strong>{startup.name}</strong>
-                      </span>
+                      <ResearchStatusBadge status={m.research_status} />
                     </div>
-
-                    <div className="mt-0.5 font-mono text-[11px] text-graphite">
-                      {startup.sector} · {startup.stage} · {startup.city}
-                    </div>
-
-                    <p className="mt-2 text-sm text-ink/90">{founder.bio_summary}</p>
-
-                    {founder.background_tags.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {founder.background_tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="border border-rule bg-cardstock px-1.5 py-0.5 font-mono text-[10px] text-graphite"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="mt-3 space-y-1 border-t border-rule/70 pt-2.5 text-xs">
-                      <p className="text-ink">
-                        <strong className="font-mono text-[10px] uppercase tracking-wider text-graphite">
-                          Relevance:{' '}
-                        </strong>
-                        {match.why_me_summary}
-                      </p>
-                      <p className="text-graphite">
-                        <strong className="font-mono text-[10px] uppercase tracking-wider text-graphite">
-                          Signal:{' '}
-                        </strong>
-                        {primary_signal
-                          ? `${primary_signal.title} (${primary_signal.source_published_at ?? 'undated'})`
-                          : match.why_now_summary}
-                      </p>
-                      <p className="flex flex-wrap items-center gap-1.5 text-graphite">
-                        <Mail className="h-3.5 w-3.5 shrink-0" />
-                        <span>
-                          Contact routes:{' '}
-                          {contactRoutes.length > 0
-                            ? contactRoutes.join(' · ')
-                            : 'No direct email listed — check company website/careers'}
-                        </span>
-                      </p>
-                    </div>
+                    <p className="mt-1 text-base text-graphite">
+                      {m.founder.role} at <strong className="font-medium text-ink">{m.startup.name}</strong> ·{' '}
+                      {m.startup.stage} · {m.startup.city}
+                    </p>
+                    <p className="mt-2.5 text-sm leading-relaxed text-ink/85">
+                      {m.founder.bio_summary}
+                    </p>
                   </div>
                 </div>
 
-                {/* Right Three-Why Scores & Actions (5 cols) */}
-                <div className="flex flex-col justify-between gap-4 border-t border-rule pt-4 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+                {/* Human Three-Why Summary */}
+                <div className="grid gap-3 border-t border-rule pt-4 text-sm sm:grid-cols-3">
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <ResearchStatusBadge status={match.research_status} />
-                      <div className="text-right">
-                        <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
-                          Overall Rank
-                        </div>
-                        <div className="font-mono text-2xl font-semibold tabular-nums text-ink">
-                          {match.overall_rank_score.toFixed(1)}
-                        </div>
-                      </div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
+                      Why them
                     </div>
-
-                    <div className="mt-3 grid grid-cols-3 gap-2 border border-rule bg-cardstock p-2.5 text-center">
-                      <div>
-                        <div className="font-mono text-[10px] uppercase text-graphite">
-                          Why Them
-                        </div>
-                        <div className="font-mono text-sm font-semibold tabular-nums">
-                          {match.why_them_score.toFixed(1)}
-                        </div>
-                      </div>
-                      <div className="border-x border-rule">
-                        <div className="font-mono text-[10px] uppercase text-graphite">Why Me</div>
-                        <div className="font-mono text-sm font-semibold tabular-nums">
-                          {match.why_me_score.toFixed(1)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="font-mono text-[10px] uppercase text-graphite">Why Now</div>
-                        <div className="font-mono text-sm font-semibold tabular-nums">
-                          {match.why_now_score.toFixed(1)}
-                        </div>
-                      </div>
+                    <p className="mt-1 leading-relaxed text-ink">{m.why_them_summary}</p>
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
+                      Why you
                     </div>
-
-                    {match.evidence_warnings.length > 0 && (
-                      <div className="mt-2.5 flex flex-wrap gap-1">
-                        {match.evidence_warnings.map((w) => (
-                          <WarningChip key={w} code={w} />
-                        ))}
-                      </div>
+                    <p className="mt-1 leading-relaxed text-ink">{m.why_me_summary}</p>
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
+                      Recent signal
+                    </div>
+                    <p className="mt-1 leading-relaxed text-ink">{m.why_now_summary}</p>
+                    {m.primary_signal?.source_url && (
+                      <a
+                        href={m.primary_signal.source_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-vermilion hover:underline"
+                      >
+                        View source
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
                     )}
                   </div>
+                </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <Link
-                      to={`/founders/${founder.id}`}
-                      className="inline-flex items-center gap-1 border border-ink px-3 py-1.5 font-mono text-xs uppercase tracking-wider text-ink hover:bg-ink hover:text-paper"
-                    >
-                      Open Dossier
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </Link>
-                    <button
-                      type="button"
-                      disabled={draftingThesisId === match.thesis_id}
-                      onClick={() => void handleOpenLetterRoom(match.thesis_id)}
-                      className="inline-flex items-center gap-1 border border-vermilion bg-vermilion px-3 py-1.5 font-mono text-xs uppercase tracking-wider text-paper hover:opacity-90 disabled:opacity-50"
-                    >
-                      {draftingThesisId === match.thesis_id ? 'Drafting…' : 'Draft Letter →'}
-                    </button>
-                    <a
-                      href={founder.source_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      title="Open founder primary source"
-                      className="inline-flex items-center gap-1 p-1.5 text-xs text-graphite hover:text-vermilion"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
+                {m.evidence_warnings.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {m.evidence_warnings.slice(0, 3).map((w) => (
+                      <WarningChip key={w} code={w} />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Right: Restrained Score & Clear Actions */}
+              <div className="flex flex-col justify-between gap-4 border-t border-rule pt-4 lg:w-64 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+                <div className="flex items-baseline justify-between lg:block lg:text-right">
+                  <div>
+                    <div className="text-xs text-graphite">Overall Match</div>
+                    <div className="font-mono text-3xl font-semibold tabular-nums text-ink">
+                      {m.overall_rank_score.toFixed(1)}
+                    </div>
+                  </div>
+                  <div className="mt-2 flex gap-3 font-mono text-xs text-graphite lg:justify-end">
+                    <span>Fit {Math.round(m.why_them_score)}</span>
+                    <span>Proof {Math.round(m.why_me_score)}</span>
+                    <span>Timing {Math.round(m.why_now_score)}</span>
                   </div>
                 </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+
+                <div className="flex flex-wrap gap-2.5 lg:flex-col">
+                  <button
+                    type="button"
+                    disabled={draftingThesisId === m.thesis_id}
+                    onClick={() => void handleOpenLetterRoom(m.thesis_id)}
+                    className="inline-flex flex-1 items-center justify-center gap-2 bg-vermilion px-4 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-ink disabled:opacity-50"
+                  >
+                    {draftingThesisId === m.thesis_id ? 'Preparing…' : 'Prepare introduction'}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+
+                  <Link
+                    to={`/founders/${m.founder.id}`}
+                    className="inline-flex flex-1 items-center justify-center border border-ink bg-paper px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-cardstock"
+                  >
+                    View research
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </article>
+        ))}
+
+        {filteredAndSorted.length === 0 && (
+          <div className="border border-rule bg-cardstock/40 p-10 text-center text-base text-graphite">
+            No founders match those filters right now. Try clearing one of the filters above.
+          </div>
+        )}
+      </div>
     </div>
   );
 }
