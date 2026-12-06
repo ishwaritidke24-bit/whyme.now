@@ -1,0 +1,507 @@
+from datetime import date
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+import pytest
+from sqlalchemy.orm import sessionmaker
+
+from app.database import build_engine, get_db, init_db
+from app.fixtures.synthetic_candidates import load_synthetic_candidate_fixtures
+from app.main import create_app
+from app.models import CandidateProfile, CandidateProof, Founder, PublicSignal, Startup
+from app.seed import seed_curated_database
+from app.services.email_delivery import EmailTransportResult, get_default_email_transport
+from app.services.three_why_engine import evaluate_contact_thesis
+
+
+FIXED_REF_DATE = date(2026, 12, 5)
+
+
+class FakeAcceptedTransport:
+    def __init__(self) -> None:
+        self.sent_messages: list[dict[str, str]] = []
+
+    def send(self, *, to_email: str, subject: str, body: str) -> EmailTransportResult:
+        self.sent_messages.append({"to_email": to_email, "subject": subject, "body": body})
+        return EmailTransportResult(
+            transport_mode="mock_smtp",
+            delivered=True,
+            status="accepted_by_mock_transport",
+            message=f"Mock transport confirmed acceptance for {to_email}.",
+        )
+
+
+class FakeRefusedTransport:
+    def send(self, *, to_email: str, subject: str, body: str) -> EmailTransportResult:
+        return EmailTransportResult(
+            transport_mode="mock_smtp",
+            delivered=False,
+            status="smtp_recipient_refused",
+            message="Mock SMTP refused recipient.",
+        )
+
+
+@pytest.fixture()
+def m3_env(tmp_path: Path):
+    db_path = tmp_path / "m3_test.db"
+    db_url = f"sqlite:///{db_path.as_posix()}"
+    engine = build_engine(db_url)
+    init_db(engine)
+    SessionTesting = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+
+    with SessionTesting() as db:
+        seed_curated_database(db)
+        fixtures = load_synthetic_candidate_fixtures(db)
+        fixture_ids = [f.id for f in fixtures]
+
+    app = create_app()
+
+    def override_get_db():
+        with SessionTesting() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as client:
+        yield client, app, SessionTesting, fixture_ids
+
+    engine.dispose()
+
+
+def test_deterministic_ranking_and_contrasting_profiles_on_same_database(m3_env) -> None:
+    client, _, _, fixture_ids = m3_env
+    cand_a_id, cand_b_id, cand_c_id = fixture_ids
+
+    res_a1 = client.post(
+        f"/api/candidates/{cand_a_id}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    )
+    res_a2 = client.post(
+        f"/api/candidates/{cand_a_id}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    )
+    assert res_a1.status_code == 200
+    assert res_a2.status_code == 200
+    matches_a = res_a1.json()
+    assert matches_a == res_a2.json()  # Reproducible with fixed reference date
+    assert len(matches_a) == 15  # All 15 curated founders ranked
+
+    res_b = client.post(
+        f"/api/candidates/{cand_b_id}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    )
+    assert res_b.status_code == 200
+    matches_b = res_b.json()
+
+    top3_a_startups = [m["startup"]["slug"] for m in matches_a[:3]]
+    top3_b_startups = [m["startup"]["slug"] for m in matches_b[:3]]
+    assert top3_a_startups != top3_b_startups
+    assert "sarvam-ai" in top3_a_startups
+    assert any(s in top3_b_startups for s in ("hoppscotch", "chatwoot", "signoz"))
+
+    # Sparse Fixture C has no concrete shipped proofs
+    res_c = client.post(
+        f"/api/candidates/{cand_c_id}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    )
+    matches_c = res_c.json()
+    assert all(m["research_status"] != "thesis_supported" for m in matches_c)
+    assert any("NO_CONCRETE_SHIPPED_PROOF" in m["evidence_warnings"] for m in matches_c)
+
+    # Filter ranked founders endpoint
+    filtered = client.get(
+        f"/api/candidates/{cand_a_id}/founders?is_explicitly_hiring=true&city=Bengaluru"
+    )
+    assert filtered.status_code == 200
+    assert all(m["startup"]["is_explicitly_hiring"] is True for m in filtered.json())
+
+
+def test_single_and_two_proof_score_normalization(m3_env) -> None:
+    _, _, SessionTesting, _ = m3_env
+    with SessionTesting() as db:
+        startup = db.query(Startup).filter_by(slug="sarvam-ai").first()
+        founder = startup.founders[0]
+
+        cand_one = CandidateProfile(
+            full_name="[Synthetic] Single Proof",
+            target_industries=["AI Infrastructure & Speech"],
+            stated_goals=["Build sovereign voice inference"],
+            target_stages=["Series B"],
+            is_synthetic_fixture=True,
+        )
+        db.add(cand_one)
+        db.flush()
+        p1 = CandidateProof(
+            candidate_id=cand_one.id,
+            proof_type="experience",
+            title="Inference Systems Intern",
+            description="Built Python PyTorch LLM TTS inference API on GPU",
+            tech_tags=["python", "pytorch", "inference", "llm", "tts", "gpu", "api"],
+            domain_tags=["ai-infrastructure"],
+            impact_note="Cut latency by 40%.",
+            evidence_status="externally_corroborated",
+        )
+        db.add(p1)
+        db.flush()
+        db.refresh(cand_one)
+
+        thesis_one = evaluate_contact_thesis(cand_one, startup, founder, reference_date=FIXED_REF_DATE)
+        matched_one = thesis_one["score_breakdown"]["why_me"]["matched_proofs"]
+        assert len(matched_one) == 1
+        # Normalized: single proof MUST NOT be penalized by 0.65
+        assert thesis_one["why_me_score"] == pytest.approx(matched_one[0]["proof_score"], abs=0.01)
+
+        # Add a second, lower-scoring proof -> 0.65 * top1 + 0.35 * top2
+        p2 = CandidateProof(
+            candidate_id=cand_one.id,
+            proof_type="skill",
+            title="python",
+            description="Python scripting",
+            tech_tags=["python"],
+            evidence_status="candidate_provided",
+        )
+        db.add(p2)
+        db.flush()
+        db.refresh(cand_one)
+
+        thesis_two = evaluate_contact_thesis(cand_one, startup, founder, reference_date=FIXED_REF_DATE)
+        matched_two = thesis_two["score_breakdown"]["why_me"]["matched_proofs"]
+        assert len(matched_two) == 2
+        expected_two = round(0.65 * matched_two[0]["proof_score"] + 0.35 * matched_two[1]["proof_score"], 2)
+        assert thesis_two["why_me_score"] == pytest.approx(expected_two, abs=0.01)
+
+
+def test_missing_interests_missing_signals_undated_stale_future_and_no_double_penalty(m3_env) -> None:
+    _, _, SessionTesting, _ = m3_env
+    with SessionTesting() as db:
+        # 1. Missing candidate interests does NOT collapse Why Me or Why Now
+        startup = db.query(Startup).filter_by(slug="signoz").first()
+        founder = startup.founders[0]
+        cand_no_interests = CandidateProfile(
+            full_name="[Synthetic] No Interests",
+            target_industries=[],
+            technical_interests=[],
+            stated_interests=[],
+            stated_goals=[],
+            target_stages=[],
+            is_synthetic_fixture=True,
+        )
+        db.add(cand_no_interests)
+        db.flush()
+        db.add(
+            CandidateProof(
+                candidate_id=cand_no_interests.id,
+                proof_type="project",
+                title="ClickHouse OpenTelemetry Collector",
+                description="Go and TypeScript observability pipeline for ClickHouse",
+                tech_tags=["go", "clickhouse", "opentelemetry", "typescript"],
+                evidence_status="candidate_confirmed",
+            )
+        )
+        db.flush()
+        db.refresh(cand_no_interests)
+
+        res_no_int = evaluate_contact_thesis(cand_no_interests, startup, founder, reference_date=FIXED_REF_DATE)
+        assert "MISSING_CANDIDATE_INTERESTS" in res_no_int["evidence_warnings"]
+        assert res_no_int["why_me_score"] > 50.0
+        assert res_no_int["why_now_score"] > 50.0
+        assert res_no_int["overall_rank_score"] > 35.0
+
+        # 2. Hoppscotch has only an undated signal -> why_now_score == 0, does not zero-collapse Why Me
+        hopp = db.query(Startup).filter_by(slug="hoppscotch").first()
+        hopp_founder = hopp.founders[0]
+        cand_ts = CandidateProfile(
+            full_name="[Synthetic] TS Dev",
+            target_industries=["Developer Tools & APIs"],
+            stated_goals=["Build open-source API tools"],
+            target_stages=["Seed"],
+            is_synthetic_fixture=True,
+        )
+        db.add(cand_ts)
+        db.flush()
+        db.add(
+            CandidateProof(
+                candidate_id=cand_ts.id,
+                proof_type="oss",
+                title="TypeScript GraphQL Inspector",
+                description="REST and GraphQL API testing CLI",
+                tech_tags=["typescript", "graphql", "rest", "api"],
+                evidence_status="candidate_confirmed",
+            )
+        )
+        db.flush()
+        db.refresh(cand_ts)
+
+        res_undated = evaluate_contact_thesis(cand_ts, hopp, hopp_founder, reference_date=FIXED_REF_DATE)
+        assert res_undated["why_now_score"] == 0.0
+        assert "UNDATED_SIGNAL_EXCLUDED" in res_undated["evidence_warnings"]
+        assert "NO_DATED_WHY_NOW_SIGNAL" in res_undated["evidence_warnings"]
+        assert res_undated["why_me_score"] > 50.0
+        assert res_undated["contribution_potential"] > 50.0
+
+        # 3. Pixxel's dated signal is 2025-01-14 (>690 days before 2026-12-05) -> stale warning
+        pixxel = db.query(Startup).filter_by(slug="pixxel").first()
+        res_stale = evaluate_contact_thesis(cand_ts, pixxel, pixxel.founders[0], reference_date=FIXED_REF_DATE)
+        assert "STALE_SIGNAL_WARNING" in res_stale["evidence_warnings"]
+        assert res_stale["research_status"] == "signal_stale_warning"
+
+        # 4. Startup with zero signals -> NO_DATED_WHY_NOW_SIGNAL, contribution_potential preserved
+        no_sig_startup = Startup(
+            slug="synthetic-nosig",
+            name="Synthetic NoSig",
+            one_liner="TypeScript API platform",
+            sector="Developer Tools & APIs",
+            stage="Seed",
+            city="Bengaluru",
+            website_url="https://signoz.io",
+            tech_stack_tags=["typescript", "api"],
+            problem_tags=["api-testing"],
+            source_urls=["https://signoz.io"],
+            evidence_status="publicly_sourced",
+            review_status="pending_review",
+            captured_at=FIXED_REF_DATE,
+            is_synthetic_fixture=True,
+        )
+        db.add(no_sig_startup)
+        db.flush()
+        no_sig_founder = Founder(
+            startup_id=no_sig_startup.id,
+            slug="founder-nosig",
+            full_name="Test Founder",
+            role="CEO",
+            bio_summary="Founder building API tools",
+            source_url="https://signoz.io",
+            captured_at=FIXED_REF_DATE,
+            evidence_status="publicly_sourced",
+            review_status="pending_review",
+        )
+        db.add(no_sig_founder)
+        db.flush()
+        db.refresh(no_sig_startup)
+
+        res_nosig = evaluate_contact_thesis(cand_ts, no_sig_startup, no_sig_founder, reference_date=FIXED_REF_DATE)
+        assert res_nosig["why_now_score"] == 0.0
+        assert res_nosig["contribution_potential"] > 50.0
+        penalties = res_nosig["score_breakdown"]["overall_rank"]["penalties_applied"]
+        # pending_review applied ONCE even though both startup & founder are pending_review
+        assert penalties["pending_source_review"] == 3.0
+        assert penalties["signal_missing_or_stale"] == 8.0
+
+        # 5. Future signal (> reference_date) is excluded; pending_review signal doesn't double-penalize
+        fut_sig = PublicSignal(
+            startup_id=no_sig_startup.id,
+            signal_type="product_launch",
+            title="Future Signal",
+            summary="Dated in the future relative to reference_date.",
+            source_url="https://signoz.io",
+            source_published_at=date(2026, 12, 20),
+            captured_at=date(2026, 12, 20),
+            confidence="high",
+            review_status="pending_review",
+        )
+        valid_pending_sig = PublicSignal(
+            startup_id=no_sig_startup.id,
+            signal_type="product_launch",
+            title="Recent Pending Signal",
+            summary="Dated 5 days before reference_date, pending review.",
+            source_url="https://signoz.io",
+            source_published_at=date(2026, 11, 30),
+            captured_at=FIXED_REF_DATE,
+            confidence="high",
+            review_status="pending_review",
+        )
+        db.add_all([fut_sig, valid_pending_sig])
+        db.flush()
+        db.refresh(no_sig_startup)
+
+        res_fut = evaluate_contact_thesis(cand_ts, no_sig_startup, no_sig_founder, reference_date=FIXED_REF_DATE)
+        assert "FUTURE_SIGNAL_DATE_EXCLUDED" in res_fut["evidence_warnings"]
+        assert res_fut["primary_signal_id"] == valid_pending_sig.id
+        # Because primary signal already got 0.80 review multiplier, rank penalty must NOT double-charge pending_source_review
+        assert "pending_source_review" not in res_fut["score_breakdown"]["overall_rank"]["penalties_applied"]
+
+        # 6. Missing founder email must NOT alter research rank score
+        rank_without_email = res_fut["overall_rank_score"]
+        no_sig_founder.email = "test.founder@signoz.io"
+        no_sig_founder.email_publicly_listed = True
+        no_sig_founder.founder_ownership_confirmed = True
+        db.flush()
+        res_with_email = evaluate_contact_thesis(cand_ts, no_sig_startup, no_sig_founder, reference_date=FIXED_REF_DATE)
+        assert res_with_email["overall_rank_score"] == rank_without_email
+
+
+def test_letter_generator_claim_auditor_rebind_and_human_review_workflow(m3_env) -> None:
+    client, _, SessionTesting, fixture_ids = m3_env
+    cand_a_id = fixture_ids[0]
+
+    matches = client.post(
+        f"/api/candidates/{cand_a_id}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    ).json()
+
+    # Pick Smallest AI (is_explicitly_hiring = False) to test hiring-claim protection & full audit
+    smallest_match = next(m for m in matches if m["startup"]["slug"] == "smallest-ai")
+    thesis_id = smallest_match["thesis_id"]
+
+    # Fetch thesis & score breakdown endpoints
+    thesis_detail = client.get(f"/api/theses/{thesis_id}").json()
+    assert thesis_detail["why_now_signal_ids"]
+    assert thesis_detail["why_me_proof_ids"]
+    breakdown = client.get(f"/api/theses/{thesis_id}/score-breakdown").json()
+    assert breakdown["score_breakdown"]["reference_date"] == FIXED_REF_DATE.isoformat()
+
+    # Regenerate thesis
+    regen = client.post(f"/api/theses/{thesis_id}/regenerate", json={"reference_date": FIXED_REF_DATE.isoformat()})
+    assert regen.status_code == 200
+
+    # Generate grounded outreach letter
+    gen_resp = client.post(f"/api/theses/{thesis_id}/letters")
+    assert gen_resp.status_code == 201
+    letter = gen_resp.json()
+    assert len(letter["claim_bindings"]) == 4
+    assert letter["flagged_claims"] == []
+    assert letter["email_readiness_status"] == "review_required"
+    assert "not assuming an open role" in letter["body"].lower()
+    assert all(b["attribution_status"] == "valid" for b in letter["claim_bindings"])
+
+    letter_id = letter["id"]
+
+    # Introduce modified metric + unsupported tech skill + hiring claim without hiring source + new unbound sentence
+    tampered_body = letter["body"].replace("180ms", "12ms")
+    tampered_body += " Also I mastered Rust and noticed you are hiring backend interns."
+    edit_resp = client.patch(
+        f"/api/letters/{letter_id}",
+        json={"body": tampered_body},
+    )
+    assert edit_resp.status_code == 200
+    edited = edit_resp.json()
+    assert edited["email_readiness_status"] == "draft_only"
+    assert edited["human_reviewed"] is False
+
+    reason_codes = {f["reason_code"] for f in edited["flagged_claims"]}
+    assert "MODIFIED_METRIC_OR_NUMBER" in reason_codes
+    assert "UNSUPPORTED_HIRING_CLAIM" in reason_codes
+    assert "UNSUPPORTED_TECH_SKILL" in reason_codes
+    assert any(b["attribution_status"] == "invalidated_by_edit" for b in edited["claim_bindings"])
+
+    # Human review sign-off must be blocked while claims are flagged/unbound
+    bad_review = client.post(f"/api/letters/{letter_id}/review", json={"human_reviewed": True})
+    assert bad_review.status_code == 400
+
+    # Restore clean body + add a new factual sentence referencing candidate's ClickHouse proof, then bind it
+    clean_sentences = letter["body"] + "\n\nI also processed 40,000 synthetic log events/min in staging."
+    edit_clean = client.patch(f"/api/letters/{letter_id}", json={"body": clean_sentences}).json()
+    assert any(f["reason_code"] == "UNBOUND_FACTUAL_SENTENCE" for f in edit_clean["flagged_claims"])
+
+    with SessionTesting() as db:
+        cand_proofs = db.query(CandidateProof).filter_by(candidate_id=cand_a_id, proof_type="experience").all()
+        exp_proof_id = cand_proofs[0].id
+
+    rebind = client.post(
+        f"/api/letters/{letter_id}/bind-claim",
+        json={"sentence_index": 4, "evidence_table": "candidate_proofs", "evidence_id": exp_proof_id},
+    )
+    assert rebind.status_code == 200
+    rebind_data = rebind.json()
+    assert rebind_data["all_claims_bound"] is True
+    assert rebind_data["flagged_claims"] == []
+    assert rebind_data["email_readiness_status"] == "review_required"
+
+    # Explicit human review advances to ready_for_candidate_test_send
+    review_ok = client.post(f"/api/letters/{letter_id}/review", json={"human_reviewed": True})
+    assert review_ok.status_code == 200
+    assert review_ok.json()["email_readiness_status"] == "ready_for_candidate_test_send"
+
+    readiness = client.get(f"/api/letters/{letter_id}/readiness").json()
+    assert readiness["email_readiness_status"] == "ready_for_candidate_test_send"
+    assert readiness["all_claims_bound"] is True
+    assert readiness["human_reviewed"] is True
+
+
+def test_candidate_only_test_send_safety_mock_transport_and_export(m3_env) -> None:
+    client, app, SessionTesting, fixture_ids = m3_env
+    cand_a_id = fixture_ids[0]
+
+    matches = client.post(
+        f"/api/candidates/{cand_a_id}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    ).json()
+    thesis_id = matches[0]["thesis_id"]
+
+    # Give a founder an explicit email in test DB to verify founder-destination rejection
+    with SessionTesting() as db:
+        founder = db.get(Founder, matches[0]["founder"]["id"])
+        founder.email = "founder.direct@sarvam.ai"
+        founder.email_publicly_listed = True
+        founder.founder_ownership_confirmed = True
+        db.commit()
+
+    letter = client.post(f"/api/theses/{thesis_id}/letters").json()
+    letter_id = letter["id"]
+    client.post(f"/api/letters/{letter_id}/review", json={"human_reviewed": True})
+
+    # 1. Reject founder address
+    r_founder = client.post(
+        f"/api/letters/{letter_id}/test-send",
+        json={"destination_email": "founder.direct@sarvam.ai"},
+    )
+    assert r_founder.status_code == 403
+    assert "Founder-directed sending is disabled" in r_founder.json()["detail"]
+
+    # 2. Reject arbitrary non-candidate email
+    r_other = client.post(
+        f"/api/letters/{letter_id}/test-send",
+        json={"destination_email": "random.thirdparty@example.invalid"},
+    )
+    assert r_other.status_code == 403
+
+    # 3. Default SMTP unconfigured: must NOT claim delivery succeeded
+    r_unconfigured = client.post(
+        f"/api/letters/{letter_id}/test-send",
+        json={"destination_email": "candidate-test-a@example.invalid"},
+    )
+    assert r_unconfigured.status_code == 200
+    unconf_data = r_unconfigured.json()
+    assert unconf_data["delivered"] is False
+    assert unconf_data["status"] == "test_delivery_unavailable"
+
+    # 4. Copy/export works independently without claiming email was sent
+    export_resp = client.post(f"/api/letters/{letter_id}/export", json={"mode": "copy"})
+    assert export_resp.status_code == 200
+    assert "[C1]" in export_resp.json()["citations_text"]
+
+    # 5. Mock transport refusal must report delivered=False
+    app.dependency_overrides[get_default_email_transport] = lambda: FakeRefusedTransport()
+    r_refused = client.post(
+        f"/api/letters/{letter_id}/test-send",
+        json={"destination_email": "candidate-test-a@example.invalid"},
+    )
+    assert r_refused.status_code == 200
+    assert r_refused.json()["delivered"] is False
+    assert r_refused.json()["status"] == "smtp_recipient_refused"
+
+    # 6. Mock transport acceptance reports delivered=True ONLY when confirmed
+    mock_ok = FakeAcceptedTransport()
+    app.dependency_overrides[get_default_email_transport] = lambda: mock_ok
+    r_ok = client.post(
+        f"/api/letters/{letter_id}/test-send",
+        json={"destination_email": "candidate-test-a@example.invalid"},
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["delivered"] is True
+    assert r_ok.json()["status"] == "accepted_by_mock_transport"
+    assert len(mock_ok.sent_messages) == 1
+    assert mock_ok.sent_messages[0]["to_email"] == "candidate-test-a@example.invalid"
+
+    # 7. Relationship log recorded events + allows logging reply/coffee chat
+    ev_resp = client.post(
+        f"/api/theses/{thesis_id}/events",
+        json={"event_type": "coffee_chat_scheduled", "notes": "15-min intro scheduled", "is_synthetic_fixture": True},
+    )
+    assert ev_resp.status_code == 201
+    log_resp = client.get(f"/api/candidates/{cand_a_id}/log")
+    assert log_resp.status_code == 200
+    event_types = [e["event_type"] for e in log_resp.json()]
+    assert "test_email_accepted" in event_types
+    assert "test_delivery_unavailable" in event_types
+    assert "draft_copied" in event_types
+    assert "coffee_chat_scheduled" in event_types

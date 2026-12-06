@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.candidates import router as candidates_router
+from app.api.intelligence import router as intelligence_router
 from app.config import settings
 
 
@@ -25,6 +26,7 @@ def create_app() -> FastAPI:
     # and never served publicly, and personal candidate profiles/CVs must NOT be deployed to a
     # publicly accessible instance without access controls. Use synthetic fixtures for public demos.
     app.include_router(candidates_router)
+    app.include_router(intelligence_router)
 
     @app.get("/api/health", tags=["Health"])
     def health_check() -> dict[str, str]:
