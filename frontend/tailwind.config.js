@@ -16,6 +16,7 @@ export default {
       },
       fontFamily: {
         serif: ['"Instrument Serif"', 'Georgia', 'serif'],
+        wordmark: ['"Fraunces"', '"Instrument Serif"', 'Georgia', 'serif'],
         sans: ['"Manrope"', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
