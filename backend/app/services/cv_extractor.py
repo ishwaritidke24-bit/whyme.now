@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 from typing import Optional
 
-import fitz  # PyMuPDF
+import pymupdf  # PyMuPDF
 
 from app.config import settings
 
@@ -74,12 +74,12 @@ KNOWN_TECH_KEYWORDS: tuple[str, ...] = (
 )
 
 KNOWN_DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "ai-infrastructure": ("llm", "inference", "vllm", "gpu", "mlops", "voice ai", "tts", "speech", "rag", "evals", "evaluations"),
-    "developer-tools": ("devtools", "observability", "opentelemetry", "cli", "sdk", "api", "open-source", "open source", "testing"),
+    "ai-infrastructure": ("ai infrastructure", "llm", "inference", "vllm", "gpu", "mlops", "voice ai", "tts", "speech", "rag", "evals", "evaluations"),
+    "developer-tools": ("developer tools", "devtools", "observability", "opentelemetry", "cli", "sdk", "api", "open-source", "open source", "testing"),
     "fintech": ("payments", "upi", "fintech", "banking", "kyc", "ledger", "lending", "embedded finance"),
     "saas": ("saas", "b2b", "dashboard", "multi-tenant", "crm", "workflow"),
     "spacetech-deeptech": ("satellite", "geospatial", "aerospace", "propulsion", "telemetry", "hyperspectral"),
-    "climatetech-ev": ("ev", "battery", "bms", "charging", "climate", "energy"),
+    "climatetech-ev": ("electric vehicle", "ev charging", "battery", "bms", "rapid charging", "climate", "energy"),
     "frontend-product": ("design system", "accessibility", "frontend", "ui/ux", "react", "typescript"),
     "distributed-systems": ("distributed systems", "microservices", "queue", "streaming", "low-latency", "high-throughput"),
 }
@@ -149,7 +149,7 @@ def _extract_domain_tags(text: str) -> list[str]:
     lowered = text.lower()
     found: list[str] = []
     for domain, kws in KNOWN_DOMAIN_KEYWORDS.items():
-        if any(kw in lowered for kw in kws):
+        if any(re.search(r"(?<![a-z0-9])" + re.escape(kw) + r"(?![a-z0-9])", lowered) for kw in kws):
             found.append(domain)
     return found
 
@@ -205,7 +205,7 @@ def _split_entry_blocks(lines_with_pages: list[tuple[str, int]]) -> list[list[tu
     return blocks
 
 
-def _extract_urls_from_page(page: fitz.Page, text: str) -> list[str]:
+def _extract_urls_from_page(page: pymupdf.Page, text: str) -> list[str]:
     urls: list[str] = []
     for match in URL_RE.findall(text):
         cleaned = match.rstrip(".,;:)")
@@ -229,7 +229,7 @@ def extract_cv_from_pdf(pdf_path: Path, max_chars: int | None = None) -> CVExtra
     Never invents metrics or auto-confirms goals; handles image-only PDFs honestly.
     """
     char_limit = max_chars if max_chars is not None else settings.max_cv_extracted_chars
-    doc = fitz.open(str(pdf_path), filetype="pdf")
+    doc = pymupdf.open(str(pdf_path), filetype="pdf")
     try:
         page_count = doc.page_count
         page_texts: list[tuple[int, str]] = []

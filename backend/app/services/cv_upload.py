@@ -4,7 +4,7 @@ import re
 import tempfile
 import uuid
 
-import fitz  # PyMuPDF
+import pymupdf  # PyMuPDF
 from fastapi import UploadFile
 
 from app.config import settings
@@ -97,23 +97,11 @@ def validate_and_store_pdf(
         )
 
     target_dir = Path(upload_dir or settings.cv_upload_dir)
-    target_dir.mkdir(parents=True, exist_ok=True)
 
-    temp_path: Path | None = None
-    doc: fitz.Document | None = None
+    doc: pymupdf.Document | None = None
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb",
-            suffix=".pdf",
-            prefix="whyme_stage_",
-            dir=target_dir,
-            delete=False,
-        ) as tmp:
-            tmp.write(raw_bytes)
-            temp_path = Path(tmp.name)
-
         try:
-            doc = fitz.open(str(temp_path), filetype="pdf")
+            doc = pymupdf.open(stream=raw_bytes, filetype="pdf")
         except Exception as exc:
             raise CVUploadValidationError(
                 "Corrupt or unreadable PDF document.",
@@ -139,9 +127,25 @@ def validate_and_store_pdf(
         # Force lightweight page access to surface malformed xref/stream errors early
         for page_index in range(page_count):
             _ = doc.load_page(page_index)
+    finally:
+        if doc is not None:
+            try:
+                doc.close()
+            except Exception:
+                pass
 
-        doc.close()
-        doc = None
+    target_dir.mkdir(parents=True, exist_ok=True)
+    temp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            suffix=".pdf",
+            prefix="whyme_stage_",
+            dir=target_dir,
+            delete=False,
+        ) as tmp:
+            tmp.write(raw_bytes)
+            temp_path = Path(tmp.name)
 
         stored_filename = f"{uuid.uuid4().hex}.pdf"
         stored_path = target_dir / stored_filename
@@ -156,11 +160,6 @@ def validate_and_store_pdf(
             page_count=page_count,
         )
     finally:
-        if doc is not None:
-            try:
-                doc.close()
-            except Exception:
-                pass
         if temp_path is not None and temp_path.exists():
             try:
                 temp_path.unlink()

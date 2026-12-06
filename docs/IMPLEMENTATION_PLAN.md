@@ -46,6 +46,7 @@ This document locks the four final engineering & product adjustments onto the ap
 ### 5. Safety, Data Hygiene & Submission Checklist
 - **CV Upload Validation:** Strict `.pdf` extension + `%PDF-` magic-byte verification, max file size limit (`5 MB`), sanitized filenames, and temporary-free or bounded in-memory/safe storage handling.
 - **Candidate Data Deletion / Reset:** Dedicated `DELETE /api/candidates/{id}` and `POST /api/candidates/reset` endpoints + UI control to purge uploaded CV text, proofs, theses, letters, and relationship logs cleanly.
+- **Public Deployment Privacy Warning:** Authentication is not implemented yet. Never deploy actual candidate CVs or personal profiles to a publicly accessible instance; use clearly labeled synthetic candidates only for public demos until access controls are added.
 - **Submission Checklist:** Tracked in `README.md` covering: (1) Hosted Tool URL / local run instructions, (2) GitHub Repository, (3) `README.md`, (4) Public `METHODOLOGY.md` (9 Proofr headings), (5) Database & Candidate-Only Email Approach.
 
 ---

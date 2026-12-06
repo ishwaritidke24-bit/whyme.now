@@ -46,8 +46,9 @@ SYNTHETIC_CANDIDATE_SPECS: list[dict[str, Any]] = [
                 "impact_note": "Reduced p95 token-to-first-byte latency from 420ms to 180ms in local benchmark runs.",
                 "source_location": "Synthetic Fixture A · p.1",
                 "external_url": "https://github.com/synthetic-aarav-kulkarni/vllm-proxy",
-                "evidence_status": "externally_corroborated",
+                "evidence_status": "candidate_confirmed",
                 "is_uncertain": False,
+                "confidence_note": "Synthetic fixture external URL; not live-inspected.",
             },
             {
                 "proof_type": "experience",
@@ -113,8 +114,9 @@ SYNTHETIC_CANDIDATE_SPECS: list[dict[str, Any]] = [
                 "impact_note": "180+ GitHub stars and 12 merged external contributor PRs in synthetic benchmark.",
                 "source_location": "Synthetic Fixture B · p.1",
                 "external_url": "https://github.com/synthetic-diya-nair/schema-diff",
-                "evidence_status": "externally_corroborated",
+                "evidence_status": "candidate_confirmed",
                 "is_uncertain": False,
+                "confidence_note": "Synthetic fixture external URL; not live-inspected.",
             },
             {
                 "proof_type": "experience",

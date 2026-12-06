@@ -20,7 +20,10 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    # Note: Private uploaded CVs are stored outside static routes and are NEVER exposed publicly.
+    # SECURITY / PRIVACY WARNING:
+    # Authentication is not implemented yet. Private uploaded CVs are stored outside static routes
+    # and never served publicly, and personal candidate profiles/CVs must NOT be deployed to a
+    # publicly accessible instance without access controls. Use synthetic fixtures for public demos.
     app.include_router(candidates_router)
 
     @app.get("/api/health", tags=["Health"])

@@ -16,6 +16,7 @@ from app.schemas.identity import (
     CandidateProfileSummary,
     CandidateProfileUpdate,
     CandidateProofConfirmRequest,
+    CandidateProofCorroborateRequest,
     CandidateProofCreate,
     CandidateProofExternalUrlRequest,
     CandidateProofResponse,
@@ -232,7 +233,11 @@ def add_candidate_proof(
     db: Session = Depends(get_db),
 ) -> CandidateProof:
     _load_profile_or_404(db, candidate_id)
-    evidence_status = "externally_corroborated" if payload.external_url else "candidate_provided"
+    confidence_note = (
+        "External URL attached; pending inspection of linked evidence before external corroboration."
+        if payload.external_url
+        else None
+    )
     proof = CandidateProof(
         candidate_id=candidate_id,
         proof_type=payload.proof_type,
@@ -244,9 +249,9 @@ def add_candidate_proof(
         impact_note=payload.impact_note,
         source_location=payload.source_location,
         external_url=payload.external_url,
-        evidence_status=evidence_status,
+        evidence_status="candidate_provided",
         is_uncertain=False,
-        confidence_note=None,
+        confidence_note=confidence_note,
     )
     db.add(proof)
     db.commit()
@@ -263,10 +268,15 @@ def edit_candidate_proof(
 ) -> CandidateProof:
     proof = _load_proof_or_404(db, candidate_id, proof_id)
     updates = payload.model_dump(exclude_unset=True)
+    substantive_fields = {"proof_type", "title", "organization", "description", "impact_note"}
+    edited_substantive = bool(substantive_fields.intersection(updates.keys()))
     for field_name, value in updates.items():
         if field_name in {"tech_tags", "domain_tags"} and value is not None:
             value = [t.strip().lower() for t in value if t.strip()]
         setattr(proof, field_name, value)
+    if edited_substantive and proof.evidence_status == "externally_corroborated":
+        proof.evidence_status = "candidate_confirmed"
+        proof.confidence_note = "Edited after inspection; linked external evidence must be re-inspected."
     db.commit()
     db.refresh(proof)
     return proof
@@ -281,18 +291,21 @@ def confirm_candidate_proof(
 ) -> CandidateProof:
     """
     Mark a proof as candidate_confirmed (explicitly distinct from independent verification).
-    If an external URL is already attached, keeps externally_corroborated.
+    Attaching an external URL alone does not upgrade to externally_corroborated.
     """
     proof = _load_proof_or_404(db, candidate_id, proof_id)
     if payload.confirmed:
-        if proof.external_url:
-            proof.evidence_status = "externally_corroborated"
-        else:
+        if proof.evidence_status != "externally_corroborated":
             proof.evidence_status = "candidate_confirmed"
         proof.is_uncertain = False
-        proof.confidence_note = None
+        if proof.external_url and proof.evidence_status != "externally_corroborated":
+            proof.confidence_note = (
+                "Candidate-confirmed with external URL attached; pending inspection of linked evidence."
+            )
+        elif proof.evidence_status == "candidate_confirmed":
+            proof.confidence_note = None
     else:
-        proof.evidence_status = "externally_corroborated" if proof.external_url else "candidate_provided"
+        proof.evidence_status = "candidate_provided"
     db.commit()
     db.refresh(proof)
     return proof
@@ -305,11 +318,45 @@ def attach_external_evidence_url(
     payload: CandidateProofExternalUrlRequest,
     db: Session = Depends(get_db),
 ) -> CandidateProof:
+    """
+    Attach an external HTTP(S) URL. Syntax validity does not prove the claim;
+    status remains candidate_confirmed (or candidate_provided) until explicitly inspected.
+    """
     proof = _load_proof_or_404(db, candidate_id, proof_id)
     proof.external_url = payload.external_url
+    if proof.evidence_status == "externally_corroborated":
+        proof.evidence_status = "candidate_confirmed"
+    proof.is_uncertain = False
+    proof.confidence_note = (
+        "External URL attached; pending inspection of linked evidence before external corroboration."
+    )
+    db.commit()
+    db.refresh(proof)
+    return proof
+
+
+@router.post("/{candidate_id}/proofs/{proof_id}/corroborate", response_model=CandidateProofResponse)
+def mark_proof_externally_corroborated(
+    candidate_id: int,
+    proof_id: int,
+    payload: CandidateProofCorroborateRequest,
+    db: Session = Depends(get_db),
+) -> CandidateProof:
+    """Explicitly promote a proof to externally_corroborated only after linked evidence is inspected."""
+    proof = _load_proof_or_404(db, candidate_id, proof_id)
+    if not proof.external_url:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot mark proof externally_corroborated without an attached external_url.",
+        )
+    if not payload.inspected:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Linked evidence must be inspected (inspected=true) before external corroboration.",
+        )
     proof.evidence_status = "externally_corroborated"
     proof.is_uncertain = False
-    proof.confidence_note = None
+    proof.confidence_note = f"Inspected external evidence: {payload.inspection_note.strip()}"
     db.commit()
     db.refresh(proof)
     return proof

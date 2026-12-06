@@ -1,7 +1,7 @@
 from io import BytesIO
 from pathlib import Path
 
-import fitz  # PyMuPDF
+import pymupdf  # PyMuPDF
 from fastapi.testclient import TestClient
 from PIL import Image
 import pytest
@@ -72,11 +72,11 @@ def _make_multipage_synthetic_cv() -> bytes:
 
 
 def _make_encrypted_pdf_bytes() -> bytes:
-    src = fitz.open()
+    src = pymupdf.open()
     page = src.new_page()
     page.insert_text((72, 72), "Encrypted Synthetic Resume")
     encrypted = src.tobytes(
-        encryption=fitz.PDF_ENCRYPT_AES_256,
+        encryption=pymupdf.PDF_ENCRYPT_AES_256,
         user_pw="secret123",
         owner_pw="owner123",
     )
@@ -288,7 +288,7 @@ def test_candidate_crud_edit_confirm_external_url_and_full_deletion(client_and_d
     assert confirm_resp.status_code == 200
     assert confirm_resp.json()["evidence_status"] == "candidate_confirmed"
 
-    # Reject non-HTTP external URL, then attach valid GitHub URL -> externally_corroborated
+    # Reject non-HTTP external URL, then attach valid GitHub URL -> stays candidate_confirmed until inspected
     bad_url = client.post(
         f"/api/candidates/{candidate_id}/proofs/{manual_proof['id']}/external-url",
         json={"external_url": "javascript:alert(1)"},
@@ -300,7 +300,8 @@ def test_candidate_crud_edit_confirm_external_url_and_full_deletion(client_and_d
         json={"external_url": "https://github.com/synthetic-aarav-kulkarni/otel-mw"},
     )
     assert ext_resp.status_code == 200
-    assert ext_resp.json()["evidence_status"] == "externally_corroborated"
+    assert ext_resp.json()["evidence_status"] == "candidate_confirmed"
+    assert "pending inspection" in ext_resp.json()["confidence_note"].lower()
 
     # Explicit save profile step
     save_resp = client.post(f"/api/candidates/{candidate_id}/save")
@@ -366,3 +367,71 @@ def test_synthetic_fixtures_labeled_isolated_and_reset_cleanup(client_and_dirs) 
     remaining = client.get("/api/candidates").json()
     assert len(remaining) == 3
     assert all(c["is_synthetic_fixture"] is True for c in remaining)
+
+
+def test_external_url_requires_inspection_before_external_corroboration(client_and_dirs) -> None:
+    client, _, _ = client_and_dirs
+    pdf_bytes = _make_multipage_synthetic_cv()
+    up = client.post(
+        "/api/candidates/upload-cv",
+        files={"file": ("aarav.pdf", pdf_bytes, "application/pdf")},
+    )
+    candidate_id = up.json()["profile"]["id"]
+
+    # Manual proof created WITH an external URL must NOT auto-promote to externally_corroborated
+    created = client.post(
+        f"/api/candidates/{candidate_id}/proofs",
+        json={
+            "proof_type": "project",
+            "title": "Async Batch Gateway",
+            "description": "Python FastAPI batch gateway",
+            "tech_tags": ["python", "fastapi"],
+            "external_url": "https://github.com/synthetic-aarav-kulkarni/batch-gw",
+        },
+    )
+    assert created.status_code == 201
+    proof_id = created.json()["id"]
+    assert created.json()["evidence_status"] == "candidate_provided"
+
+    # Confirming by candidate still keeps candidate_confirmed, NOT externally_corroborated
+    confirmed = client.post(
+        f"/api/candidates/{candidate_id}/proofs/{proof_id}/confirm",
+        json={"confirmed": True},
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["evidence_status"] == "candidate_confirmed"
+
+    # Proof without URL cannot be externally corroborated
+    no_url = client.post(
+        f"/api/candidates/{candidate_id}/proofs",
+        json={"proof_type": "project", "title": "Local CLI Tool", "description": "CLI parser"},
+    ).json()
+    fail_no_url = client.post(
+        f"/api/candidates/{candidate_id}/proofs/{no_url['id']}/corroborate",
+        json={"inspected": True, "inspection_note": "Checked repo"},
+    )
+    assert fail_no_url.status_code == 400
+
+    # Uninspected corroborate call is rejected
+    fail_uninspected = client.post(
+        f"/api/candidates/{candidate_id}/proofs/{proof_id}/corroborate",
+        json={"inspected": False, "inspection_note": "Not inspected yet"},
+    )
+    assert fail_uninspected.status_code == 400
+
+    # Explicit inspection promotes to externally_corroborated
+    corroborated = client.post(
+        f"/api/candidates/{candidate_id}/proofs/{proof_id}/corroborate",
+        json={"inspected": True, "inspection_note": "Verified README, commits, and benchmark script"},
+    )
+    assert corroborated.status_code == 200
+    assert corroborated.json()["evidence_status"] == "externally_corroborated"
+
+    # Substantive edit after inspection downgrades back to candidate_confirmed
+    edited = client.patch(
+        f"/api/candidates/{candidate_id}/proofs/{proof_id}",
+        json={"impact_note": "Updated benchmark number"},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["evidence_status"] == "candidate_confirmed"
+    assert "re-inspected" in edited.json()["confidence_note"].lower()

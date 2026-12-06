@@ -13,8 +13,8 @@ EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 
 EVIDENCE_STATUS_LABELS: dict[str, str] = {
     "candidate_provided": "Extracted from CV or entered by candidate; not yet reviewed.",
-    "candidate_confirmed": "Confirmed by candidate; NOT independently verified.",
-    "externally_corroborated": "Linked to an external public URL (e.g., GitHub/demo) for corroboration.",
+    "candidate_confirmed": "Confirmed by candidate (even if external URL is attached); NOT independently verified.",
+    "externally_corroborated": "Linked external evidence URL was explicitly inspected and corroborated.",
 }
 
 
@@ -109,6 +109,11 @@ class CandidateProofExternalUrlRequest(BaseModel):
         if not validated:
             raise ValueError("A valid external http(s) URL is required.")
         return validated
+
+
+class CandidateProofCorroborateRequest(BaseModel):
+    inspected: bool = True
+    inspection_note: str = Field(..., min_length=5, max_length=280)
 
 
 class CandidateProfileUpdate(BaseModel):
