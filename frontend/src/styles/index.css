@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+    background-color: #F7F4ED;
+    color: #181816;
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: 'Newsreader', Georgia, serif;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Editorial field-notebook hairline grid and focus outlines */
+.notebook-rule-bg {
+  background-image: linear-gradient(to right, rgba(214, 208, 196, 0.25) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(214, 208, 196, 0.25) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+:focus-visible {
+  outline: 2px solid #B83A2D;
+  outline-offset: 2px;
+}

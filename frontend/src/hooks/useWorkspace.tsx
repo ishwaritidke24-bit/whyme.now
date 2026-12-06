@@ -1,0 +1,223 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { api, ApiError } from '../api/client';
+import type {
+  CandidateProfile,
+  CandidateProfileSummary,
+  RankedFounderMatch,
+  StartupDetail,
+} from '../types/api';
+
+interface WorkspaceContextValue {
+  candidates: CandidateProfileSummary[];
+  activeCandidate: CandidateProfile | null;
+  activeCandidateId: number | null;
+  matches: RankedFounderMatch[];
+  startups: StartupDetail[];
+  loadingProfile: boolean;
+  loadingMatches: boolean;
+  error: string | null;
+  clearError: () => void;
+  selectCandidate: (id: number | null) => Promise<void>;
+  refreshAll: (preferredId?: number | null) => Promise<void>;
+  refreshActiveCandidate: () => Promise<void>;
+  recalculateMatches: (candidateId?: number, referenceDate?: string) => Promise<RankedFounderMatch[]>;
+  loadSyntheticFixtures: () => Promise<CandidateProfile[]>;
+}
+
+const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefined);
+
+const STORAGE_KEY = 'whyme_active_candidate_id';
+
+export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
+  const [candidates, setCandidates] = useState<CandidateProfileSummary[]>([]);
+  const [activeCandidateId, setActiveCandidateId] = useState<number | null>(() => {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    return saved ? Number(saved) : null;
+  });
+  const [activeCandidate, setActiveCandidate] = useState<CandidateProfile | null>(null);
+  const [matches, setMatches] = useState<RankedFounderMatch[]>([]);
+  const [startups, setStartups] = useState<StartupDetail[]>([]);
+  const [loadingProfile, setLoadingProfile] = useState<boolean>(true);
+  const [loadingMatches, setLoadingMatches] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const clearError = useCallback(() => setError(null), []);
+
+  const loadMatchesFor = useCallback(async (candidateId: number) => {
+    setLoadingMatches(true);
+    try {
+      let existing = await api.listRankedFounders(candidateId);
+      if (existing.length === 0) {
+        existing = await api.calculateMatches(candidateId);
+      }
+      setMatches(existing);
+      return existing;
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.detail : 'Failed to load ranked founder matches.';
+      setError(msg);
+      return [];
+    } finally {
+      setLoadingMatches(false);
+    }
+  }, []);
+
+  const selectCandidate = useCallback(
+    async (id: number | null) => {
+      if (id === null) {
+        setActiveCandidateId(null);
+        setActiveCandidate(null);
+        setMatches([]);
+        window.localStorage.removeItem(STORAGE_KEY);
+        return;
+      }
+      setLoadingProfile(true);
+      setError(null);
+      try {
+        const profile = await api.getCandidate(id);
+        setActiveCandidateId(id);
+        setActiveCandidate(profile);
+        window.localStorage.setItem(STORAGE_KEY, String(id));
+        await loadMatchesFor(id);
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.detail : 'Failed to load candidate profile.';
+        setError(msg);
+      } finally {
+        setLoadingProfile(false);
+      }
+    },
+    [loadMatchesFor],
+  );
+
+  const refreshAll = useCallback(
+    async (preferredId?: number | null) => {
+      setLoadingProfile(true);
+      setError(null);
+      try {
+        const [candList, startupList] = await Promise.all([
+          api.listCandidates(),
+          api.listStartups(),
+        ]);
+        setCandidates(candList);
+        setStartups(startupList);
+
+        const targetId =
+          preferredId !== undefined
+            ? preferredId
+            : activeCandidateId && candList.some((c) => c.id === activeCandidateId)
+              ? activeCandidateId
+              : candList[0]?.id ?? null;
+
+        if (targetId !== null) {
+          const profile = await api.getCandidate(targetId);
+          setActiveCandidateId(targetId);
+          setActiveCandidate(profile);
+          window.localStorage.setItem(STORAGE_KEY, String(targetId));
+          await loadMatchesFor(targetId);
+        } else {
+          setActiveCandidateId(null);
+          setActiveCandidate(null);
+          setMatches([]);
+          window.localStorage.removeItem(STORAGE_KEY);
+        }
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.detail : 'Unable to reach WHYME.NOW backend API.';
+        setError(msg);
+      } finally {
+        setLoadingProfile(false);
+      }
+    },
+    [activeCandidateId, loadMatchesFor],
+  );
+
+  const refreshActiveCandidate = useCallback(async () => {
+    if (activeCandidateId === null) return;
+    try {
+      const [candList, profile] = await Promise.all([
+        api.listCandidates(),
+        api.getCandidate(activeCandidateId),
+      ]);
+      setCandidates(candList);
+      setActiveCandidate(profile);
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.detail : 'Failed to refresh candidate profile.';
+      setError(msg);
+    }
+  }, [activeCandidateId]);
+
+  const recalculateMatches = useCallback(
+    async (candidateId?: number, referenceDate?: string) => {
+      const targetId = candidateId ?? activeCandidateId;
+      if (targetId === null) return [];
+      setLoadingMatches(true);
+      setError(null);
+      try {
+        const recalculated = await api.calculateMatches(targetId, referenceDate);
+        if (targetId === activeCandidateId) {
+          setMatches(recalculated);
+        }
+        return recalculated;
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.detail : 'Failed to recalculate matches.';
+        setError(msg);
+        return [];
+      } finally {
+        setLoadingMatches(false);
+      }
+    },
+    [activeCandidateId],
+  );
+
+  const loadSyntheticFixtures = useCallback(async () => {
+    setError(null);
+    try {
+      const loaded = await api.loadSyntheticFixtures();
+      const candList = await api.listCandidates();
+      setCandidates(candList);
+      if (loaded.length > 0 && activeCandidateId === null) {
+        await selectCandidate(loaded[0].id);
+      }
+      return loaded;
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.detail : 'Failed to load synthetic test fixtures.';
+      setError(msg);
+      return [];
+    }
+  }, [activeCandidateId, selectCandidate]);
+
+  useEffect(() => {
+    void refreshAll();
+    // Run initial hydration once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <WorkspaceContext.Provider
+      value={{
+        candidates,
+        activeCandidate,
+        activeCandidateId,
+        matches,
+        startups,
+        loadingProfile,
+        loadingMatches,
+        error,
+        clearError,
+        selectCandidate,
+        refreshAll,
+        refreshActiveCandidate,
+        recalculateMatches,
+        loadSyntheticFixtures,
+      }}
+    >
+      {children}
+    </WorkspaceContext.Provider>
+  );
+}
+
+export function useWorkspace(): WorkspaceContextValue {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) {
+    throw new Error('useWorkspace must be used inside WorkspaceProvider');
+  }
+  return ctx;
+}

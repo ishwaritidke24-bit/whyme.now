@@ -1,0 +1,687 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from '../App';
+import { WorkspaceProvider } from '../hooks/useWorkspace';
+import { aggregateStartupPoints } from '../features/signal-field/SignalFieldPlot';
+import type {
+  CandidateProfile,
+  ContactThesis,
+  FounderDetail,
+  OutreachLetter,
+  RankedFounderMatch,
+  RelationshipEvent,
+  StartupDetail,
+} from '../types/api';
+
+const MOCK_STARTUP_SARVAM: StartupDetail = {
+  id: 1,
+  slug: 'sarvam-ai',
+  name: 'Sarvam AI',
+  one_liner: 'Sovereign AI platform building Indic models and voice infra.',
+  sector: 'AI Infrastructure & Speech',
+  stage: 'Series B',
+  city: 'Bengaluru',
+  website_url: 'https://www.sarvam.ai',
+  careers_url: 'https://www.sarvam.ai/careers',
+  tech_stack_tags: ['python', 'pytorch', 'inference', 'llm', 'api'],
+  problem_tags: ['indic-llm', 'voice-ai', 'inference-latency'],
+  is_explicitly_hiring: true,
+  hiring_source_url: 'https://jobs.ashbyhq.com/sarvam/f46a00ea-a25b-478d-92b9-7a2deb129f5b',
+  hiring_captured_at: '2026-12-06',
+  listed_hiring_roles: ['Backend Engineer - API Team (Bengaluru)'],
+  hiring_role_records: [
+    {
+      title: 'Backend Engineer - API Team',
+      location: 'Bengaluru',
+      source_url: 'https://jobs.ashbyhq.com/sarvam/f46a00ea-a25b-478d-92b9-7a2deb129f5b',
+      captured_at: '2026-12-06',
+    },
+  ],
+  source_urls: ['https://www.sarvam.ai', 'https://www.sarvam.ai/about-us'],
+  evidence_status: 'source_reviewed',
+  review_status: 'source_reviewed',
+  captured_at: '2026-12-06',
+  is_synthetic_fixture: false,
+  founders: [
+    {
+      id: 1,
+      startup_id: 1,
+      slug: 'vivek-raghavan',
+      full_name: 'Dr. Vivek Raghavan',
+      role: 'Co-Founder',
+      bio_summary: 'Co-founder of Sarvam AI; digital public infrastructure architect.',
+      background_tags: ['ai4bharat', 'indic-ai'],
+      source_url: 'https://www.sarvam.ai/about-us',
+      captured_at: '2026-12-06',
+      evidence_status: 'source_reviewed',
+      review_status: 'source_reviewed',
+      email: null,
+      email_publicly_listed: false,
+      email_source_url: null,
+      email_deliverability_checked: 'none',
+      founder_ownership_confirmed: false,
+      linkedin_url: null,
+      x_url: null,
+      github_url: null,
+    },
+  ],
+  signals: [
+    {
+      id: 1,
+      startup_id: 1,
+      founder_id: null,
+      signal_type: 'product_launch',
+      title: 'Launched Sarvam Token Factory Inference Stack',
+      summary: 'OpenAI-compatible inference stack on India-hosted GPUs.',
+      signal_tags: ['inference', 'llm', 'api'],
+      source_url: 'https://www.sarvam.ai/blogs/sarvam-token-factory',
+      source_published_at: '2026-11-07',
+      captured_at: '2026-12-06',
+      confidence: 'high',
+      review_status: 'source_reviewed',
+      is_hiring_signal: false,
+    },
+  ],
+};
+
+const MOCK_STARTUP_HOPP: StartupDetail = {
+  ...MOCK_STARTUP_SARVAM,
+  id: 2,
+  slug: 'hoppscotch',
+  name: 'Hoppscotch',
+  one_liner: 'Open-source API development ecosystem.',
+  sector: 'Developer Tools & APIs',
+  stage: 'Seed',
+  city: 'Kochi / Remote',
+  website_url: 'https://hoppscotch.com',
+  careers_url: null,
+  tech_stack_tags: ['typescript', 'vue', 'graphql', 'rest', 'api'],
+  problem_tags: ['api-testing', 'developer-experience'],
+  is_explicitly_hiring: false,
+  hiring_source_url: null,
+  hiring_captured_at: null,
+  listed_hiring_roles: [],
+  hiring_role_records: [],
+  founders: [
+    {
+      ...MOCK_STARTUP_SARVAM.founders[0],
+      id: 2,
+      startup_id: 2,
+      slug: 'liyas-thomas',
+      full_name: 'Liyas Thomas',
+      role: 'Founder & CEO',
+      bio_summary: 'Founder & CEO of Hoppscotch.',
+      source_url: 'https://github.com/liyasthomas',
+      github_url: 'https://github.com/liyasthomas',
+    },
+  ],
+  signals: [],
+};
+
+const MOCK_CAND_A: CandidateProfile = {
+  id: 1,
+  full_name: '[Synthetic Fixture A] Aarav Kulkarni',
+  headline: 'Backend & Applied ML Systems Engineer',
+  location: 'Bengaluru',
+  contact_email: 'aarav.fixture@example.invalid',
+  contact_phone: null,
+  github_url: 'https://github.com/synthetic-aarav-kulkarni',
+  portfolio_url: null,
+  test_email: 'candidate-test-a@example.invalid',
+  test_email_verified: false,
+  test_email_verified_at: null,
+  cv_filename: null,
+  raw_cv_text: '[SYNTHETIC TEST FIXTURE]',
+  extracted_skills: ['python', 'fastapi', 'vllm', 'pytorch'],
+  extracted_domain_interests: ['ai-infrastructure'],
+  target_industries: ['AI Infrastructure & Speech'],
+  preferred_locations: ['Bengaluru'],
+  technical_interests: ['llm inference'],
+  stated_goals: ['Build low-latency inference systems'],
+  stated_interests: ['ai-infrastructure'],
+  target_stages: ['Series B'],
+  extraction_status: 'saved',
+  extraction_warnings: [],
+  profile_confirmed: true,
+  is_synthetic_fixture: true,
+  created_at: '2026-12-05T00:00:00Z',
+  updated_at: '2026-12-05T00:00:00Z',
+  proofs: [
+    {
+      id: 10,
+      candidate_id: 1,
+      proof_type: 'project',
+      title: 'FastAPI Quantized LLM Inference Proxy',
+      organization: null,
+      description: 'Async FastAPI + vLLM gateway.',
+      tech_tags: ['python', 'fastapi', 'vllm', 'pytorch'],
+      domain_tags: ['ai-infrastructure'],
+      impact_note: 'Reduced response latency from 420ms to 180ms in local test runs.',
+      source_location: 'Synthetic Fixture A · p.1',
+      external_url: 'https://github.com/synthetic-aarav-kulkarni/vllm-proxy',
+      evidence_status: 'candidate_confirmed',
+      is_uncertain: false,
+      confidence_note: 'Synthetic fixture URL; not live-inspected.',
+      created_at: '2026-12-05T00:00:00Z',
+    },
+  ],
+};
+
+const MOCK_CAND_B: CandidateProfile = {
+  ...MOCK_CAND_A,
+  id: 2,
+  full_name: '[Synthetic Fixture B] Diya Nair',
+  headline: 'Full-Stack & Product Frontend Engineer',
+  technical_interests: ['api developer experience'],
+  target_industries: ['Developer Tools & APIs'],
+  target_stages: ['Seed'],
+  proofs: [
+    {
+      ...MOCK_CAND_A.proofs[0],
+      id: 20,
+      candidate_id: 2,
+      proof_type: 'oss',
+      title: 'OpenAPI Schema Diff & Collection Runner',
+      tech_tags: ['typescript', 'vue', 'graphql', 'api'],
+      impact_note: null,
+    },
+  ],
+};
+
+const MOCK_MATCHES_A: RankedFounderMatch[] = [
+  {
+    thesis_id: 101,
+    candidate_id: 1,
+    founder: MOCK_STARTUP_SARVAM.founders[0],
+    startup: MOCK_STARTUP_SARVAM,
+    primary_signal: MOCK_STARTUP_SARVAM.signals[0],
+    why_them_score: 94.0,
+    why_me_score: 73.53,
+    why_now_score: 64.97,
+    contribution_potential: 80.69,
+    signal_freshness: 64.97,
+    overall_rank_score: 77.53,
+    research_status: 'thesis_supported',
+    evidence_warnings: ['NO_FOUNDER_EMAIL_ON_RECORD'],
+    why_them_summary: 'Sarvam AI aligns with LLM inference focus.',
+    why_me_summary: "Candidate proof 'FastAPI Quantized LLM Inference Proxy' aligns via python, vllm.",
+    why_now_summary: 'Product Launch (2026-11-07, 28d ago): Launched Sarvam Token Factory Inference Stack.',
+    reference_date: '2026-12-05',
+  },
+  {
+    thesis_id: 102,
+    candidate_id: 1,
+    founder: MOCK_STARTUP_HOPP.founders[0],
+    startup: MOCK_STARTUP_HOPP,
+    primary_signal: null,
+    why_them_score: 20.0,
+    why_me_score: 12.0,
+    why_now_score: 0.0,
+    contribution_potential: 14.8,
+    signal_freshness: 0.0,
+    overall_rank_score: 3.4,
+    research_status: 'incomplete_evidence',
+    evidence_warnings: ['NO_DATED_WHY_NOW_SIGNAL', 'NO_FOUNDER_EMAIL_ON_RECORD'],
+    why_them_summary: 'Limited overlap for Backend ML fixture.',
+    why_me_summary: 'No matching concrete proofs.',
+    why_now_summary: 'No dated Why Now signal available.',
+    reference_date: '2026-12-05',
+  },
+];
+
+const MOCK_MATCHES_B: RankedFounderMatch[] = [
+  {
+    ...MOCK_MATCHES_A[1],
+    thesis_id: 202,
+    candidate_id: 2,
+    why_them_score: 100.0,
+    why_me_score: 65.34,
+    why_now_score: 0.0,
+    contribution_potential: 77.47,
+    overall_rank_score: 51.4,
+  },
+  {
+    ...MOCK_MATCHES_A[0],
+    thesis_id: 201,
+    candidate_id: 2,
+    why_them_score: 35.0,
+    why_me_score: 15.0,
+    why_now_score: 64.97,
+    contribution_potential: 22.0,
+    overall_rank_score: 33.49,
+  },
+];
+
+const MOCK_THESIS_101: ContactThesis = {
+  id: 101,
+  candidate_id: 1,
+  startup_id: 1,
+  founder_id: 1,
+  primary_signal_id: 1,
+  startup: MOCK_STARTUP_SARVAM,
+  founder: MOCK_STARTUP_SARVAM.founders[0],
+  primary_signal: MOCK_STARTUP_SARVAM.signals[0],
+  why_them_summary: MOCK_MATCHES_A[0].why_them_summary,
+  why_them_evidence: { matched_interests: ['llm', 'inference'] },
+  why_me_summary: MOCK_MATCHES_A[0].why_me_summary,
+  why_me_proof_ids: [10],
+  why_now_summary: MOCK_MATCHES_A[0].why_now_summary,
+  why_now_signal_ids: [1],
+  why_them_score: 94.0,
+  why_me_score: 73.53,
+  why_now_score: 64.97,
+  contribution_potential: 80.69,
+  signal_freshness: 64.97,
+  overall_rank_score: 77.53,
+  score_breakdown: {
+    why_me: {
+      matched_proofs: [
+        {
+          proof_id: 10,
+          title: 'FastAPI Quantized LLM Inference Proxy',
+          evidence_status: 'candidate_confirmed',
+          source_location: 'Synthetic Fixture A · p.1',
+          proof_score: 73.53,
+        },
+      ],
+    },
+    why_now: {
+      primary_signal: {
+        age_days: 28,
+        half_life_days: 45,
+        confidence: 'high',
+        source_url: 'https://www.sarvam.ai/blogs/sarvam-token-factory',
+      },
+    },
+  },
+  evidence_warnings: ['NO_FOUNDER_EMAIL_ON_RECORD'],
+  research_status: 'thesis_supported',
+  reference_date: '2026-12-05',
+  generated_at: '2026-12-05T00:00:00Z',
+};
+
+const MOCK_LETTER_1: OutreachLetter = {
+  id: 1,
+  thesis_id: 101,
+  recommended_channel: 'careers_portal',
+  subject: 'Sarvam AI: note on Launched Sarvam Token Factory Inference Stack',
+  body:
+    "I read Sarvam AI's product launch update on 2026-11-07 (Launched Sarvam Token Factory Inference Stack).\n\n" +
+    "I have been focusing on llm inference and AI Infrastructure & Speech, and Dr. Vivek Raghavan's work at Sarvam AI stood out to me.\n\n" +
+    'In my project FastAPI Quantized LLM Inference Proxy (Python, FastAPI, vLLM, PyTorch), I reduced response latency from 420ms to 180ms in local test runs.\n\n' +
+    'Since Sarvam AI publicly lists Backend Engineer - API Team (Bengaluru), would you be open to a brief 15-minute chat?',
+  claim_bindings: [
+    {
+      claim_id: 'C1',
+      sentence_index: 0,
+      text_span: "I read Sarvam AI's product launch update on 2026-11-07 (Launched Sarvam Token Factory Inference Stack).",
+      evidence_table: 'public_signals',
+      evidence_id: 1,
+      evidence_classification: 'source_reviewed',
+      attribution_status: 'valid',
+      bound_snapshot: { source_url: 'https://www.sarvam.ai/blogs/sarvam-token-factory' },
+    },
+  ],
+  flagged_claims: [],
+  human_reviewed: false,
+  human_reviewed_at: null,
+  email_readiness_status: 'draft_only',
+  updated_at: '2026-12-05T00:00:00Z',
+};
+
+function installMockFetch(overrides?: {
+  onPatchLetter?: (bodyText: string) => OutreachLetter;
+  events?: RelationshipEvent[];
+}) {
+  const eventsList: RelationshipEvent[] = overrides?.events ?? [
+    {
+      id: 1,
+      thesis_id: 101,
+      letter_id: 1,
+      event_type: 'draft_saved',
+      notes: 'Generated deterministic evidence-bound draft (draft_only).',
+      follow_up_date: null,
+      metadata_json: {},
+      is_synthetic_fixture: true,
+      occurred_at: '2026-12-05T10:00:00Z',
+    },
+  ];
+  let currentLetter = { ...MOCK_LETTER_1 };
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      const ok = (data: unknown, status = 200) =>
+        new Response(JSON.stringify(data), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+
+      if (url.endsWith('/api/candidates') && method === 'GET') {
+        return ok([
+          {
+            id: MOCK_CAND_A.id,
+            full_name: MOCK_CAND_A.full_name,
+            headline: MOCK_CAND_A.headline,
+            location: MOCK_CAND_A.location,
+            cv_filename: null,
+            extraction_status: 'saved',
+            profile_confirmed: true,
+            is_synthetic_fixture: true,
+            updated_at: MOCK_CAND_A.updated_at,
+          },
+          {
+            id: MOCK_CAND_B.id,
+            full_name: MOCK_CAND_B.full_name,
+            headline: MOCK_CAND_B.headline,
+            location: MOCK_CAND_B.location,
+            cv_filename: null,
+            extraction_status: 'saved',
+            profile_confirmed: true,
+            is_synthetic_fixture: true,
+            updated_at: MOCK_CAND_B.updated_at,
+          },
+        ]);
+      }
+
+      if (url.endsWith('/api/startups')) {
+        return ok([MOCK_STARTUP_SARVAM, MOCK_STARTUP_HOPP]);
+      }
+      if (url.endsWith('/api/candidates/1')) {
+        return ok(MOCK_CAND_A);
+      }
+      if (url.endsWith('/api/candidates/2')) {
+        return ok(MOCK_CAND_B);
+      }
+      if (url.includes('/api/candidates/1/founders') || url.endsWith('/api/candidates/1/matches/calculate')) {
+        return ok(MOCK_MATCHES_A);
+      }
+      if (url.includes('/api/candidates/2/founders') || url.endsWith('/api/candidates/2/matches/calculate')) {
+        return ok(MOCK_MATCHES_B);
+      }
+      if (url.endsWith('/api/founders/1')) {
+        const detail: FounderDetail = {
+          ...MOCK_STARTUP_SARVAM.founders[0],
+          startup: MOCK_STARTUP_SARVAM,
+          signals: MOCK_STARTUP_SARVAM.signals,
+        };
+        return ok(detail);
+      }
+      if (url.endsWith('/api/theses/101')) {
+        return ok(MOCK_THESIS_101);
+      }
+      if (url.endsWith('/api/theses/101/score-breakdown')) {
+        return ok({
+          thesis_id: 101,
+          candidate_id: 1,
+          founder_id: 1,
+          startup_id: 1,
+          reference_date: '2026-12-05',
+          why_them_score: 94.0,
+          why_me_score: 73.53,
+          why_now_score: 64.97,
+          contribution_potential: 80.69,
+          signal_freshness: 64.97,
+          overall_rank_score: 77.53,
+          research_status: 'thesis_supported',
+          evidence_warnings: ['NO_FOUNDER_EMAIL_ON_RECORD'],
+          score_breakdown: MOCK_THESIS_101.score_breakdown,
+        });
+      }
+      if (url.endsWith('/api/letters/1') && method === 'GET') {
+        return ok(currentLetter);
+      }
+      if (url.endsWith('/api/letters/1') && method === 'PATCH') {
+        const parsed = JSON.parse(String(init?.body ?? '{}'));
+        if (overrides?.onPatchLetter) {
+          currentLetter = overrides.onPatchLetter(parsed.body ?? currentLetter.body);
+        }
+        return ok(currentLetter);
+      }
+      if (url.endsWith('/api/letters/1/audit')) {
+        return ok({
+          letter_id: 1,
+          traceability_note: 'Evidence binding verifies traceability to a stored database record.',
+          all_claims_bound: currentLetter.flagged_claims.length === 0,
+          human_reviewed: currentLetter.human_reviewed,
+          email_readiness_status: currentLetter.email_readiness_status,
+          readiness_blockers: ['Candidate test_email ownership is not verified.'],
+          claim_bindings: currentLetter.claim_bindings,
+          flagged_claims: currentLetter.flagged_claims,
+        });
+      }
+      if (url.endsWith('/api/letters/1/readiness')) {
+        return ok({
+          letter_id: 1,
+          thesis_id: 101,
+          research_status: 'thesis_supported',
+          email_readiness_status: currentLetter.email_readiness_status,
+          all_claims_bound: currentLetter.flagged_claims.length === 0,
+          flagged_claim_count: currentLetter.flagged_claims.length,
+          human_reviewed: currentLetter.human_reviewed,
+          candidate_test_email: 'candidate-test-a@example.invalid',
+          candidate_test_email_verified: false,
+          founder_email_status: 'missing',
+          readiness_blockers: ['Candidate test_email ownership is not verified.'],
+          note: 'Founder-directed sending is disabled.',
+        });
+      }
+      if (url.endsWith('/api/letters/1/export')) {
+        const parsed = JSON.parse(String(init?.body ?? '{}'));
+        return ok({
+          letter_id: 1,
+          mode: parsed.mode ?? 'copy',
+          recommended_channel: currentLetter.recommended_channel,
+          email_readiness_status: currentLetter.email_readiness_status,
+          readiness_warnings: ['Candidate test_email ownership is not verified.'],
+          subject: currentLetter.subject,
+          body: currentLetter.body,
+          citations_text: '[C1] (valid) public_signals#1',
+          event_id: 99,
+        });
+      }
+      if (url.endsWith('/api/candidates/1/log') && method === 'GET') {
+        return ok(eventsList);
+      }
+      if (url.endsWith('/api/theses/101/events') && method === 'POST') {
+        const parsed = JSON.parse(String(init?.body ?? '{}'));
+        const created: RelationshipEvent = {
+          id: eventsList.length + 1,
+          thesis_id: 101,
+          letter_id: null,
+          event_type: parsed.event_type,
+          notes: parsed.notes,
+          follow_up_date: parsed.follow_up_date ?? null,
+          metadata_json: {},
+          is_synthetic_fixture: true,
+          occurred_at: '2026-12-06T08:00:00Z',
+        };
+        eventsList.unshift(created);
+        return ok(created, 201);
+      }
+
+      return ok({});
+    }),
+  );
+}
+
+describe('WHYME.NOW Editorial Frontend', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('aggregates startup coordinates deterministically from backend matches', () => {
+    const points = aggregateStartupPoints(MOCK_MATCHES_A);
+    expect(points).toHaveLength(2);
+    expect(points[0].startupName).toBe('Sarvam AI');
+    expect(points[0].x).toBe(64.97);
+    expect(points[0].y).toBe(80.69);
+  });
+
+  it('renders Signal Field with all 6 nav items and swaps rankings when switching candidates', async () => {
+    installMockFetch();
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/field']}>
+        <WorkspaceProvider>
+          <AppRoutes />
+        </WorkspaceProvider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('WHYME.NOW')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Identity Lab' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Signal Field' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Founder Matches' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Research Dossiers' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Letter Room' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Relationship Log' })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: /Signal Field interactive 2D scatter plot/i })).toBeInTheDocument();
+    });
+    expect(screen.getAllByText('Dr. Vivek Raghavan').length).toBeGreaterThan(0);
+
+    // Switch candidate to Fixture B and verify ranking updates from backend
+    const selector = screen.getByLabelText('Active Candidate');
+    await user.selectOptions(selector, '2');
+
+    await waitFor(() => {
+      expect(screen.getAllByText('51.4').length).toBeGreaterThan(0);
+    });
+  });
+
+  it('renders Founder Dossier with exact Sarvam sources and Three-Why breakdown', async () => {
+    installMockFetch();
+
+    render(
+      <MemoryRouter initialEntries={['/founders/1']}>
+        <WorkspaceProvider>
+          <AppRoutes />
+        </WorkspaceProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Dr. Vivek Raghavan' })).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/No publicly listed founder email on record/i)).toBeInTheDocument();
+    expect(screen.getByText(/Backend Engineer - API Team/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Launched Sarvam Token Factory Inference Stack/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('link', { name: /Founder Bio Source/i })).toHaveAttribute(
+      'href',
+      'https://www.sarvam.ai/about-us',
+    );
+    expect(screen.getByRole('link', { name: /Primary Source/i })).toHaveAttribute(
+      'href',
+      'https://www.sarvam.ai/blogs/sarvam-token-factory',
+    );
+  });
+
+  it('integrates Letter Room claim auditor, highlights unsupported edits, and supports copy/export independently', async () => {
+    installMockFetch({
+      onPatchLetter: (newBody) => ({
+        ...MOCK_LETTER_1,
+        body: newBody,
+        flagged_claims: [
+          {
+            sentence_index: 2,
+            text_span: newBody,
+            reason_code: 'MODIFIED_METRIC_OR_NUMBER',
+            message: 'Introduced number(s)/metric(s) not present in bound evidence: 9ms.',
+          },
+        ],
+        email_readiness_status: 'draft_only',
+      }),
+    });
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/letters/1']}>
+        <WorkspaceProvider>
+          <AppRoutes />
+        </WorkspaceProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/To: Dr\. Vivek Raghavan \(Sarvam AI\)/i)).toBeInTheDocument();
+    });
+
+    const bodyArea = screen.getByDisplayValue(/420ms to 180ms/i);
+    await user.clear(bodyArea);
+    await user.type(bodyArea, 'Reduced latency to 9ms in production.');
+    await user.click(screen.getByRole('button', { name: /Save & Audit Edited Claims/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/MODIFIED_METRIC_OR_NUMBER/i)).toBeInTheDocument();
+    });
+
+    // Copy/Export still works even while test_email is unverified
+    await user.click(screen.getByRole('button', { name: /Export w\/ Citations/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Exported Draft \(export_text\)/i)).toBeInTheDocument();
+    });
+  });
+
+  it('renders Identity Lab provenance and rejects non-PDF upload on the client', async () => {
+    installMockFetch();
+    const user = userEvent.setup({ applyAccept: false });
+
+    render(
+      <MemoryRouter initialEntries={['/identity']}>
+        <WorkspaceProvider>
+          <AppRoutes />
+        </WorkspaceProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/FastAPI Quantized LLM Inference Proxy/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Pending evidence inspection/i)).toBeInTheDocument();
+
+    const fileInput = screen.getByLabelText(/Select PDF Resume to Parse/i) as HTMLInputElement;
+    const badFile = new File(['hello'], 'resume.txt', { type: 'text/plain' });
+    await user.upload(fileInput, badFile);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Only PDF \(\.pdf\) CV uploads are accepted/i)).toBeInTheDocument();
+    });
+  });
+
+  it('logs a new coffee chat event in Relationship Log', async () => {
+    installMockFetch();
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/log']}>
+        <WorkspaceProvider>
+          <AppRoutes />
+        </WorkspaceProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Outreach, Replies & Coffee Chat Ledger/i)).toBeInTheDocument();
+    });
+
+    const notesBox = screen.getByPlaceholderText(/Summary of founder reply/i);
+    await user.type(notesBox, 'Scheduled 15-min technical chat on inference latency.');
+    await user.click(screen.getByRole('button', { name: /Log Event/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Scheduled 15-min technical chat on inference latency.'),
+      ).toBeInTheDocument();
+    });
+  });
+});
