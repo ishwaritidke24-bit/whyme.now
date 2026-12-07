@@ -1,222 +1,227 @@
 # WHYME.NOW
 
-**Three proofs before the first hello.**
+**"Three proofs before the first hello."**
 
-WHYME.NOW is an evidence-first founder discovery and opportunity intelligence workspace built for candidates targeting Indian startups. Instead of generating generic cold emails or hiding fit behind an unexplainable score, every founder recommendation is backed by an auditable **Contact Thesis** across three pillars:
+WHYME.NOW helps job candidates discover relevant Indian startups and founders, understand why each match makes sense, and prepare personalised, evidence-backed outreach emails. Every recommendation is structured around three explicit questions backed by traceable sources and candidate projects:
 
-1. **WHY THEM** — Why this startup and founder fit the candidate's confirmed domain focus, stage preference, and goals.
-2. **WHY ME** — Which concrete shipped project, open-source work, or internship proves the candidate can contribute.
-3. **WHY NOW** — Which dated, publicly sourced company or founder signal makes reaching out timely.
+- **Why Them?** — How the startup's sector, stage, and technical work align with your goals and interests.
+- **Why You?** — Which concrete projects, internships, or open-source work from your background prove you can contribute.
+- **Why Now?** — Which dated, publicly sourced product launch, engineering update, or verified job opening makes reaching out timely.
 
-> Detailed engineering and product decisions are documented in [METHODOLOGY.md](METHODOLOGY.md). Source verification across all 10 startups, 15 founders, and 16 signals is recorded in [docs/SOURCE_AUDIT.md](docs/SOURCE_AUDIT.md).
-
----
-
-## Screenshots
-
-| Welcome & Onboarding (`/`) | Identity Lab (`/identity`) |
-| --- | --- |
-| ![Welcome Page](docs/screenshots/00_welcome.png) | ![Identity Lab](docs/screenshots/01_identity_lab.png) |
-
-| Signal Field (`/field`) | Ranked Founder Matches (`/founders`) |
-| --- | --- |
-| ![Signal Field](docs/screenshots/02_signal_field.png) | ![Ranked Founder Matches](docs/screenshots/03_founder_matches.png) |
-
-| Founder Dossier (`/founders/:id`) | Letter Room & Claim Audit (`/letters/:id`) |
-| --- | --- |
-| ![Founder Dossier](docs/screenshots/04_founder_dossier.png) | ![Letter Room](docs/screenshots/05_letter_room_audit.png) |
-
-| Relationship Log (`/log`) | |
-| --- | --- |
-| ![Relationship Log](docs/screenshots/06_relationship_log.png) | |
+>Source verification logs live in [docs/SOURCE_AUDIT.md](docs/SOURCE_AUDIT.md) and [research/SOURCE_AUDIT.md](research/SOURCE_AUDIT.md).
 
 ---
 
-## Main Features
+## Key Features
 
-- **Identity Lab (`/identity`):** Secure PyMuPDF PDF CV ingestion (`<= 5 MB`, magic-byte validated, `<= 10` pages, server-side UUID filenames outside static routes), page-level provenance (`CV p.1`), explicit separation of bare skills from shipped projects, explicit confirmation/external-inspection workflows, candidate-owned test-email OTP verification, and 3 synthetic test fixtures (`A`, `B`, `C`).
-- **Signal Field (`/field`):** Interactive SVG 2D opportunity scatter plot mapping **Signal Freshness (`Why Now`)** against **Contribution Potential (`0.35 * Why Them + 0.65 * Why Me`)**, paired with a `Thesis Margin Preview` drawer and synced founder index.
-- **Ranked Founder Matches (`/founders`):** Dedicated people discovery ranking individual founders with bio context, Three-Why score breakdown, readiness status (`thesis_supported`, `signal_stale_warning`, `incomplete_evidence`, `discoverable`), explicit gap warnings, and filters for listed roles or public founder emails.
-- **Founder Dossier (`/founders/:id`):** Founder bio & provenance, honest Contact Provenance notices (no guessed emails), technical stack & problem areas, role-specific hiring verification, full chronological `Public Signal Timeline` (explicitly excluding undated signals from `Why Now`), and score audit breakdown.
-- **Letter Room (`/letters/:id`):** Split-pane outreach editor + `Evidence Margin Ledger` (`[E1]..[En]`), deterministic `Claim Auditor` detecting modified metrics, unsupported tech tags, unsupported contextual qualifiers, or fabricated hiring claims, human review sign-off gating, Copy/Export (`export_text`), and candidate-only SMTP test send.
-- **Relationship Log (`/log`):** Chronological ledger tracking saved drafts, exports, test sends, founder replies, follow-up dates, and coffee chats.
-
----
-
-## Technical Stack
-
-- **Backend:** Python 3.12+, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2 (`pydantic-settings`), PyMuPDF (`fitz`), ReportLab (test fixtures), Pytest.
-- **Database:** SQLite locally (`backend/whyme.db`), PostgreSQL-ready via `DATABASE_URL` (`psycopg[binary]`).
-- **Frontend:** React 18, TypeScript (`tsc --noEmit`), Vite 6, React Router v6, Tailwind CSS 3 (`Newsreader`, `IBM Plex Sans`, `IBM Plex Mono`), Lucide Icons, Vitest + React Testing Library.
+- **Candidate profile & PDF resume extraction (`My Profile`):** Upload a text-selectable PDF resume (`<= 5 MB`, `<= 10` pages, PyMuPDF page-level provenance), review extracted education/experience/projects/skills, build a profile manually, or load built-in demo candidates (`Aarav Kulkarni`, `Diya Nair`, `Rohan Verma`). *Note: No user authentication layer is implemented yet; local mode assumes single-user trusted usage.*
+- **Curated Indian startup & founder database:** Pre-seeded corpus of **15 startups**, **25 founders**, and **27 public signals**, combining 10 baseline curated companies with 5 newly researched Indian AI/developer-infrastructure startups.
+- **Evidence-based company and founder matching (`Discover`):** Inspect ranked opportunities on the **Signal Field** 2D chart, browse **Founder Matches**, and filter by industry, stage, city, or verified hiring status.
+- **Company signals & verified hiring information:** Surfaces dated public company signals alongside employer ATS-verified hiring status (`open_verified` roles with direct **Apply** links, `"Open to applications"` for general career portals, or no hiring claim when unconfirmed).
+- **Personalised email draft generation (`Outreach`):** Generates grounded outreach drafts referencing matched candidate proofs, dated company updates, and verified openings where applicable.
+- **Factual claim auditing & source references:** `Check email facts` scans draft sentences for modified metrics, unsupported technical skills, unsupported qualifiers, wrong company names, or fabricated hiring claims, linking sentences `[E1]..[En]` back to stored evidence.
+- **Multiple-company drafting workflow:** You can generate tailored drafts for as many target startups and founders as you want directly from `Discover` (`Review email`) or `Outreach -> Email Drafts`. *Note: Drafts are created and reviewed one founder at a time rather than via single-click multi-row batch generation.*
+- **Individual email review & editing:** Edit subject/body, re-run claim checks (`Save & Check Claims`), copy plain text (`Copy Draft`), or export with full source citations (`Export w/ Citations`).
+- **Outreach tracking (`Outreach History`):** Chronological log tracking saved drafts, exports, optional candidate-only test sends, replies, follow-up dates, and coffee chats.
 
 ---
 
-## Architecture Overview
+## Tech Stack
 
-```
-React 18 + TypeScript SPA (Vite :5173, proxies /api/* -> :8000)
-  │  Identity Lab · Signal Field · Founder Matches · Dossier · Letter Room · Log
-  ▼
-FastAPI API (:8000)  [CORS Allowlist + Optional SYNTHETIC_DEMO_ONLY Gate]
-  ├── /api/candidates/*   -> PDF CV validation & PyMuPDF extractor, Proof CRUD, OTP verify
-  └── /api/startups|founders|theses|letters/*
-        ├── Three-Why Engine   -> Deterministic Why Them / Why Me / Why Now + Decay + Ranking
-        ├── Letter Generator   -> Bounded natural-prose draft + initial [E1..En] bindings
-        ├── Claim Auditor      -> Number, tech, context qualifier, hiring & company checks
-        └── Delivery / Export  -> Export w/ Citations + candidate-only OTP-verified SMTP test
-  │
-  ▼
-SQLAlchemy 2 + Alembic (0001..0004) -> SQLite (whyme.db) or PostgreSQL
-```
+- **Frontend:** React `18.3`, TypeScript `5.9`, Vite `6.4`, React Router v6, Tailwind CSS `3.4`, Lucide Icons (`lucide-react`).
+- **Backend:** Python `3.12+`, FastAPI, Uvicorn, SQLAlchemy `2`, Alembic (`0001`–`0004`), Pydantic v2 (`pydantic-settings`), `httpx`, `dnspython`, `python-multipart`.
+- **Database:** SQLite locally (`backend/whyme.db`), with `psycopg[binary]` included for PostgreSQL via `DATABASE_URL`.
+- **PDF Processing:** PyMuPDF (`pymupdf` / `fitz`) for bounded CV parsing; ReportLab (`reportlab`) for test PDF fixtures.
+- **Testing:** `pytest` (backend); `vitest`, `@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`, and `jsdom` (frontend).
 
 ---
 
-## Repository Structure
+## Project Structure
 
-```
+```text
 Whyme.now/
-├── backend/
-│   ├── alembic/                  # Migrations 0001..0004
-│   ├── app/
-│   │   ├── api/                  # candidates.py, intelligence.py
-│   │   ├── fixtures/             # synthetic_candidates.py (Fixtures A, B, C)
-│   │   ├── schemas/              # Pydantic API contracts
-│   │   ├── services/             # three_why_engine, cv_upload, cv_extractor,
-│   │   │                         # letter_generator, claim_auditor, email_delivery
-│   │   ├── validation/           # source_validator.py
-│   │   ├── config.py             # Settings, reference date, SYNTHETIC_DEMO_ONLY, CORS
-│   │   ├── database.py           # Engine & session setup
-│   │   ├── main.py               # FastAPI app & CORS middleware
-│   │   ├── models.py             # SQLAlchemy schema
-│   │   └── seed.py               # Idempotent curated seed loader
-│   ├── tests/                    # test_milestone1..3.py, test_milestone5_security.py
-│   ├── alembic.ini
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── api/                  # Typed fetch client
-│   │   ├── components/           # Editorial badges, error banners, skeletons
-│   │   ├── features/             # identity, signal-field, founders, dossiers, letters, relationships
-│   │   ├── hooks/                # useWorkspace provider
-│   │   ├── layouts/              # WorkspaceLayout masthead & nav
-│   │   ├── styles/               # Tailwind + editorial theme styles
-│   │   ├── test/                 # App.test.tsx (Vitest)
-│   │   └── types/                # API TypeScript definitions
-│   ├── index.html
-│   ├── package.json
-│   └── vite.config.ts
-├── data/
-│   └── indian_startups_seed.json # Curated 10 startups, 15 founders, 16 signals
-├── docs/
-│   ├── screenshots/              # Verified screenshots (01..06)
-│   ├── IMPLEMENTATION_PLAN.md
-│   └── SOURCE_AUDIT.md
-├── .env.example
-├── .gitignore
-├── METHODOLOGY.md
-└── README.md
+├── backend/              # FastAPI app, SQLAlchemy models, Alembic migrations, deterministic scoring & tests
+├── frontend/             # React + TypeScript + Vite SPA (My Profile, Discover, Outreach)
+├── data/                 # Seed dataset (indian_startups_seed.json) imported into local SQLite
+├── research/             # Audited 5-company pilot data, ATS hiring verification & Truzelo email logs
+├── docs/                 # Baseline SOURCE_AUDIT.md, architecture plan, and UI screenshots
+├── .env.example          # Template environment configuration (placeholders only)
+├── .gitignore            # Excludes .env, SQLite DBs, uploads, venv, and node_modules
+├── METHODOLOGY.md        # Scoring formulas, research methodology, safety controls & cost analysis
+└── README.md             # Local setup, walkthrough & test guide
 ```
 
 ---
 
-## Installation & Setup (Fresh Machine)
+## Local Setup
 
 ### Prerequisites
-- Python `3.12+`
-- Node.js `20+` and `npm`
 
-### 1. Environment Configuration
-Copy `.env.example` to `.env` at the repository root if you want to customize settings (default local settings work out of the box with SQLite and `FIXED_REFERENCE_DATE=2026-12-05`):
+- **Git**
+- **Python `3.12+`** (verified with Python `3.12.9`)
+- **Node.js `20+`** and **`npm`** (verified with Node `22.17.1`)
+
+### 1. Clone the repository (Windows PowerShell)
+
+```powershell
+git clone <your-repo-url> Whyme.now
+Set-Location Whyme.now
+```
+
+### 2. Configure environment variables
+
+Copy `.env.example` to `.env` at the repository root (the default settings run locally on SQLite with zero external API keys):
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Key environment variables:
-- `FIXED_REFERENCE_DATE=2026-12-05` — Reference date for reproducible signal decay calculations.
-- `SYNTHETIC_DEMO_ONLY=false` — Keep `false` locally for PDF CV upload; set `true` on any unauthenticated public instance to block personal CV uploads, non-synthetic profiles, delete/reset routes, and outbound SMTP.
-- `CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173` — Explicit allowed browser origins.
-
-### 2. Backend Setup, Migrations & Seeding
+### 3. Set up the Python virtual environment & install backend dependencies
 
 ```powershell
 Set-Location backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+```
 
-# Apply database migrations (0001..0004)
+### 4. Initialize the SQLite database & seed startup/founder data
+
+```powershell
 alembic upgrade head
-
-# Seed curated Indian startups, founders, and signals (idempotent)
 python -m app.seed
 ```
 
-*(On macOS/Linux, activate via `source .venv/bin/activate` and use forward slashes.)*
+This creates a fresh `backend/whyme.db` and loads all `15` startups, `25` founders, and `27` public signals. *(Note: Seeding loads company, founder, and signal data only; candidate profiles are added interactively in the UI via `Explore a demo` or resume upload.)*
 
-### 3. Frontend Installation
+### 5. Start the FastAPI backend (`http://127.0.0.1:8000`)
+
+```powershell
+.\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000
+```
+
+### 6. Install frontend dependencies & start Vite (`http://127.0.0.1:5173`)
+
+Open a **second PowerShell terminal** from the repository root:
 
 ```powershell
 Set-Location frontend
 npm install
-```
-
----
-
-## Running Locally
-
-Start the FastAPI backend (`http://127.0.0.1:8000`):
-
-```powershell
-Set-Location backend
-.\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000
-```
-
-In a second terminal, start the Vite frontend (`http://127.0.0.1:5173`):
-
-```powershell
-Set-Location frontend
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173` in your browser.
+Open **`http://127.0.0.1:5173`** (or `http://localhost:5173`) in your browser. The Vite dev server automatically proxies `/api/*` requests to `http://127.0.0.1:8000`.
+
+### macOS / Linux Notes
+
+Use forward slashes and standard bash activation instead of PowerShell:
+
+```bash
+cp .env.example .env
+cd backend && python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+alembic upgrade head
+python -m app.seed
+./.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Then in a second terminal from the repository root:
+
+```bash
+cd frontend && npm install && npm run dev
+```
 
 ---
 
-## Running Tests & Checks
+## Environment Variables
 
-### Backend (`backend/`)
+`.env.example` contains safe template placeholders only. Never commit `.env` or `backend/.env` files to GitHub.
+
+### Required / Core Defaults (Work Out of the Box)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | `sqlite:///.../backend/whyme.db` | Local SQLite path (or PostgreSQL URI in deployment) |
+| `FIXED_REFERENCE_DATE` | `2026-12-05` | Reference date (`YYYY-MM-DD`) for reproducible signal decay |
+| `SYNTHETIC_DEMO_ONLY` | `false` | Set `true` only on unauthenticated public deployments to restrict uploads/SMTP |
+| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed frontend origins |
+
+### Optional Integrations (Not Required to Run Locally)
+
+| Variable | Location | Purpose |
+| --- | --- | --- |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_USE_TLS`, `SMTP_FROM_EMAIL` | Root `.env` | Optional candidate-only SMTP relay for `Send Test to My Email` (`Copy Draft` and `Export w/ Citations` work without SMTP) |
+| `TRUZELO_API_KEY` | `backend/.env` | Optional verification key for standalone Truzelo email verification scripts only; **not required** to start WHYME.NOW or explore the preloaded database |
+
+---
+
+## Demo Walkthrough
+
+1. **My Profile (`/identity`):** Open **My Profile** (or click **Explore a demo** on `/` to load built-in demo candidates **Aarav Kulkarni**, **Diya Nair**, or **Rohan Verma** with one click — no private key or PDF needed). To reproduce the **James Miller** resume evaluation workflow on a fresh database, upload a resume PDF (or create an entry under **Quick manual profile**) and inspect extracted education, experience, projects, and skills.
+2. **Discover (`/field`, `/founders`, `/dossiers`):** Open **Discover** to browse ranked Indian startups on the interactive **Signal Field**, switch to **Founder Matches** for a clean list, filter by industry/stage/city/verified hiring, and click **Pin** on any row to highlight it on the chart.
+3. **Inspect Evidence & Roles (`/founders/:id`):** Click **View founder** on any lead to review **1. Why this company?**, **2. Why you?**, **3. Why now?**, chronological public updates with source URLs, and verified hiring links (`Role · Location · Apply` for `open_verified` roles, or `"Open to applications · Careers"` for general resume invitations).
+4. **Draft Across Multiple Companies (`/letters` & `/letters/:id`):** Click **Review email** on any founder in `Discover` — or pick another startup/founder from **Outreach → Email Drafts** (`Start a new email draft`) — to generate tailored, evidence-backed drafts for multiple target companies one by one.
+5. **Review, Edit & Fact-Check (`/letters/:id`):** Edit any sentence in the Letter Room, click **Save & Check Claims**, and verify that **Check email facts** flags unsupported metrics, skills, or hiring claims before export (`Copy Draft` or `Export w/ Citations`).
+6. **Outreach History (`/log`):** Open **Outreach → Outreach History** to view automatically logged draft/export events and add replies, follow-up dates, or coffee chats (`Log Event`).
+
+---
+
+## Research Data
+
+- **Curated Corpus (`data/indian_startups_seed.json`):** `15` startups, `25` founders, and `27` dated/undated public signals (`10` baseline startups documented in [docs/SOURCE_AUDIT.md](docs/SOURCE_AUDIT.md) + `5` newly researched Indian AI startups in [research/SOURCE_AUDIT.md](research/SOURCE_AUDIT.md)).
+- **Five Newly Researched Startups (`research/`):** **Composio** (`composio.dev`), **ClearFeed** (`clearfeed.ai`), **TrueFoundry** (`truefoundry.com`), **Maxim AI / Bifrost** (`getmaxim.ai`), and **Bolna** (`bolna.ai`), including `16` individually verified employer ATS job/application pages (`open_verified`) plus ClearFeed's general application invitation (`general_application_invited`).
+- **Founder Email Discovery & Truzelo Verification Status:** Using public primary-source research (never guessed naming patterns and excluding generic inboxes like `careers@` or `sales@`), **`5`** personal founder emails were found publicly (`abhishek@truefoundry.com`, `karan@composio.dev`, `lalit@clearfeed.ai`, `akshay@getmaxim.ai`, `ps@prateeksachan.com`) and verified via Truzelo `POST /api/verify`:
+  - **`1` `safe`:** `abhishek@truefoundry.com` (`score: 99`, `sendable: yes`, `catch_all: false`) — published on TrueFoundry's GitHub & PyPI.
+  - **`4` `catch_all` (`sendable: risky`):** `karan@composio.dev`, `lalit@clearfeed.ai`, `akshay@getmaxim.ai`, `ps@prateeksachan.com` — self-published on primary websites/GitHub/PyPI/npm, though their domains accept all addresses on SMTP handshake so individual mailbox delivery cannot be confirmed by SMTP alone.
+  - **`5` newly researched founders + `15` baseline founders:** No publicly published personal founder email found (`null`).
+
+---
+
+## Email Safety
+
+- **Human review required:** Draft edits trigger deterministic claim verification; `human_reviewed` sign-off is blocked while any claim stays flagged or unbound.
+- **No outreach sent to founders:** Sending emails directly to founders is **disabled by design** in this application.
+- **Candidate-only test preview restrictions:** Optional SMTP sending (`Send Test to My Email`) only targets a candidate's own OTP-verified `test_email` (and refuses curated founder addresses).
+- **Verification caveat:** SMTP verification (`safe` or `catch_all`) checks server acceptance at verification time and never guarantees future inbox delivery.
+
+---
+
+## Running Tests
+
+### Backend Tests (`backend/`)
+
 ```powershell
-.\.venv\Scripts\pytest.exe -v
+Set-Location backend
+.\.venv\Scripts\pytest.exe -q
 ```
 
-### Frontend (`frontend/`)
+### Frontend Tests, Typecheck & Build (`frontend/`)
+
 ```powershell
+Set-Location frontend
+npm run test
 npm run typecheck
 npm run build
-npm run test
 ```
 
 ---
 
-## Five-Minute Reviewer Demo Walkthrough (Synthetic Fixtures)
+## Important Notes
 
-To evaluate WHYME.NOW immediately without uploading a personal PDF:
-
-1. **Identity Lab (`/identity`):** Click **Load Synthetic Fixtures (A/B/C)** to seed three clearly labeled synthetic candidates:
-   - **Fixture A — Aarav Kulkarni:** AI/ML systems engineer (`FastAPI Quantized LLM Inference Proxy`, ClickHouse/Redis internship).
-   - **Fixture B — Diya Nair:** Full-stack TypeScript/React/Vue product engineer (`OpenAPI Client & GraphQL Workspace Debugger`).
-   - **Fixture C — Rohan Verma:** Sparse undergraduate profile demonstrating missing-evidence/no-double-penalty handling.
-2. **Signal Field (`/field`):** With **Fixture A** active, inspect the 2D scatter plot. Click **Sarvam AI** (`Overall 77.5`, `Signal Freshness 65.0`, `Contribution Potential 80.7`) to inspect the `Thesis Margin Preview`.
-3. **Ranked Founder Matches (`/founders`):** Observe Fixture A's top founders (**Dr. Vivek Raghavan** `77.5`, **Dr. Pratyush Kumar** `77.5`, **Pranay Prateek** `73.0`). Switch the header dropdown to **Fixture B (Diya Nair)** and watch rankings shift automatically to developer-tool teams (**Pranay Prateek** `68.1`, **Ankit Nayan** `68.1`, **Pranav Raj S** `55.8`). Switch back to **Fixture A**.
-4. **Founder Dossier (`/founders/:id`):** Open **Dr. Vivek Raghavan (Sarvam AI)**. Review his `about-us` provenance, zero guessed email notice, Sarvam's Ashby `Backend Engineer - API Team` listing, the `2026-11-07` Token Factory signal (`28d` old), and the full deterministic score breakdown.
-5. **Letter Room (`/letters/:id`):** Click **Open Letter Room**. Change `180ms` to `12ms` and add `"Also I mastered Rust."`, then click **Save & Audit Edited Claims**. Verify the Claim Auditor flags `MODIFIED_METRIC_OR_NUMBER` and `UNSUPPORTED_TECH_SKILL`, marks `[E3]` as `INVALIDATED_BY_EDIT`, and blocks human sign-off while still letting you **Export w/ Citations**.
-6. **Relationship Log (`/log`):** Record a `Coffee Chat Scheduled` note for Dr. Vivek Raghavan and inspect the chronological ledger (`DRAFT SAVED`, `DRAFT EXPORTED`, `COFFEE CHAT SCHEDULED`).
+- **Local execution only:** WHYME.NOW is **not deployed or hosted** on a public URL; it runs locally via FastAPI (`127.0.0.1:8000`) and Vite (`127.0.0.1:5173`).
+- **Local database creation:** A clean `backend/whyme.db` is created and seeded locally using `alembic upgrade head` and `python -m app.seed`.
+- **Included documentation & research:** [METHODOLOGY.md](METHODOLOGY.md), [research/indian_startups.json](research/indian_startups.json), [research/indian_startups.csv](research/indian_startups.csv), [research/email_lookup_queue.csv](research/email_lookup_queue.csv), [research/email_verification_results.csv](research/email_verification_results.csv), [research/SOURCE_AUDIT.md](research/SOURCE_AUDIT.md), and [docs/SOURCE_AUDIT.md](docs/SOURCE_AUDIT.md) are committed in the repository.
 
 ---
 
-## Security & Privacy Limitations
+## Screenshots
 
-- **No authentication layer yet:** Local mode (`SYNTHETIC_DEMO_ONLY=false`) assumes single-user trusted local execution. Private uploaded CVs are stored under `backend/uploads/private_cvs` with server-generated UUID filenames outside static routes, and **must not** be exposed publicly without authentication.
-- **Public demo mode (`SYNTHETIC_DEMO_ONLY=true`):** Disables personal PDF CV uploads, hides non-synthetic profiles (`403 Forbidden`), disables destructive delete/reset routes, and disables outbound SMTP test/OTP delivery while preserving synthetic fixture exploration, scoring, claim auditing, and draft export.
-- **Founder emails & outreach:** Founder-directed SMTP sending is disabled by design; candidate-only SMTP test sends require verified OTP ownership (`HMAC-SHA256`, salted, `15`-minute expiry, single-use, rate-limited) and report `accepted_by_smtp` rather than claiming inbox delivery.
+Selected screens from `docs/screenshots/` illustrating the core editorial workflow (`02_signal_field.png` shows the live 15-startup Signal Field, verified openings, and ranked founder table):
+
+| Welcome (`00_welcome.png`) | Signal Field (`02_signal_field.png`) |
+| --- | --- |
+| ![Welcome Page](docs/screenshots/00_welcome.png) | ![Signal Field](docs/screenshots/02_signal_field.png) |
+
+| Founder Dossier (`04_founder_dossier.png`) | Letter Room & Claim Audit (`05_letter_room_audit.png`) |
+| --- | --- |
+| ![Founder Dossier](docs/screenshots/04_founder_dossier.png) | ![Letter Room](docs/screenshots/05_letter_room_audit.png) |
