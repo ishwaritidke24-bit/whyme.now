@@ -8,13 +8,14 @@ import pytest
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import sessionmaker
 
 from app.config import settings
 from app.database import build_engine, get_db, init_db
 from app.fixtures.synthetic_candidates import build_synthetic_cv_pdf_bytes
 from app.main import create_app
-from app.models import CandidateProfile, CandidateProof, Startup
+from app.models import CandidateProfile, CandidateProof, Founder, Startup
 from app.seed import seed_curated_database
 
 
@@ -142,9 +143,50 @@ def test_valid_multipage_pdf_extraction_and_provenance(client_and_dirs) -> None:
 
     edu_proofs = [p for p in proofs if p["proof_type"] == "education"]
     assert any(p["source_location"] == "CV p.2" for p in edu_proofs)
-
     exp_or_proj = [p for p in proofs if p["proof_type"] in {"experience", "project", "oss"}]
     assert any(p["impact_note"] and ("40,000" in p["impact_note"] or "180ms" in p["impact_note"]) for p in exp_or_proj)
+
+
+def test_match_calculation_restores_missing_curated_founders(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{(tmp_path / 'missing_founders.db').as_posix()}"
+    engine = build_engine(db_url)
+    init_db(engine)
+    SessionTesting = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+
+    with SessionTesting() as db:
+        seed_curated_database(db)
+        db.execute(delete(Founder))
+        candidate = CandidateProfile(
+            full_name="Resume Match Test",
+            headline="Python backend engineer",
+            extracted_skills=["Python", "FastAPI"],
+            extracted_domain_interests=["AI infrastructure"],
+            target_industries=["AI infrastructure"],
+            technical_interests=["RAG"],
+        )
+        db.add(candidate)
+        db.commit()
+        candidate_id = candidate.id
+        assert db.scalar(select(func.count(Founder.id))) == 0
+
+    app = create_app()
+
+    def override_get_db():
+        with SessionTesting() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as client:
+        response = client.post(f"/api/candidates/{candidate_id}/matches/calculate")
+
+    assert response.status_code == 200
+    matches = response.json()
+    assert len(matches) >= 5
+    assert all(match["founder"]["full_name"] for match in matches)
+
+    with SessionTesting() as db:
+        assert db.scalar(select(func.count(Founder.id))) >= 5
+    engine.dispose()
 
 
 def test_rejects_unsupported_file_types_and_forged_extensions(client_and_dirs) -> None:

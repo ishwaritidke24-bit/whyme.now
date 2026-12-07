@@ -16,6 +16,7 @@ from app.models import (
     RelationshipEvent,
     Startup,
 )
+from app.seed import ensure_minimum_curated_founders
 from app.schemas.intelligence import (
     AuditReportResponse,
     BatchLetterCreateRequest,
@@ -413,6 +414,7 @@ def calculate_founder_matches(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate profile not found.")
     _assert_candidate_demo_allowed(candidate)
     ref_date = payload.reference_date if payload else None
+    ensure_minimum_curated_founders(db)
     try:
         theses = calculate_founder_matches_for_candidate(db, candidate_id, reference_date=ref_date)
     except ValueError as exc:

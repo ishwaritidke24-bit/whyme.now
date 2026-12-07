@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -183,6 +183,25 @@ def seed_curated_database(db: Session, seed_path: Path | str | None = None) -> d
 
     db.commit()
     return counts
+
+
+def ensure_minimum_curated_founders(db: Session, minimum: int = 5) -> None:
+    """Restore the curated corpus when it cannot supply the minimum requested matches."""
+    curated_founder_count = db.scalar(
+        select(func.count(Founder.id))
+        .join(Startup, Founder.startup_id == Startup.id)
+        .where(
+            Startup.discovery_source == "curated",
+            Startup.is_synthetic_fixture.is_(False),
+        )
+    ) or 0
+    if curated_founder_count < minimum:
+        counts = seed_curated_database(db)
+        if counts["founders"] < minimum:
+            raise RuntimeError(
+                f"The curated seed contains only {counts['founders']} founders; "
+                f"at least {minimum} are required for matching."
+            )
 
 
 def main() -> None:
