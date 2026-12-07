@@ -8,25 +8,106 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
-import {
-  LoadingSkeleton,
-  ResearchStatusBadge,
-  WarningChip,
-} from '../../components/EditorialBadges';
+import { LoadingSkeleton, ResearchStatusBadge } from '../../components/EditorialBadges';
 import { useWorkspace } from '../../hooks/useWorkspace';
 import type { RankedFounderMatch, ResearchStatus } from '../../types/api';
 import { getStartupHiringDisplay } from '../../utils/hiring';
 import { SignalFieldPlot, type PlottedStartupPoint } from './SignalFieldPlot';
 
+const SECTOR_ACRONYMS = new Map<string, string>([
+  ['ai', 'AI'],
+  ['llm', 'LLM'],
+  ['llmops', 'LLMOps'],
+  ['ml', 'ML'],
+  ['mlops', 'MLOps'],
+  ['api', 'API'],
+  ['apis', 'APIs'],
+  ['saas', 'SaaS'],
+  ['genai', 'GenAI'],
+  ['devtools', 'DevTools'],
+  ['b2b', 'B2B'],
+  ['ui', 'UI'],
+  ['ux', 'UX'],
+]);
+
+function formatSectorLabel(sector: string): string {
+  const trimmed = sector.trim();
+  if (!trimmed) return '';
+  if (trimmed.includes(' ') || /[A-Z]/.test(trimmed)) return trimmed;
+  return trimmed
+    .split('-')
+    .filter(Boolean)
+    .map((part) => {
+      const lower = part.toLowerCase();
+      return SECTOR_ACRONYMS.get(lower) ?? lower.charAt(0).toUpperCase() + lower.slice(1);
+    })
+    .join(' ');
+}
+
+function formatShortWhyThem(match: RankedFounderMatch): string {
+  const them = match.why_them_summary?.trim() ?? '';
+  const focusMatch = them.match(/aligns with candidate focus on ([^.]+)\./i);
+  if (focusMatch) {
+    return `Matches focus: ${focusMatch[1]}`;
+  }
+  if (/limited explicit goal\/interest overlap/i.test(them)) {
+    return match.startup.one_liner?.trim() || 'Limited interest overlap yet';
+  }
+  return them || match.startup.one_liner || formatSectorLabel(match.startup.sector);
+}
+
+function formatShortWhyMe(match: RankedFounderMatch): string {
+  const me = match.why_me_summary?.trim() ?? '';
+  const proofMatch = me.match(/^Candidate proof '(.+?)' \([^)]+\) aligns via (.+?)\.?$/i);
+  if (proofMatch) {
+    return `${proofMatch[1]} · ${proofMatch[2]}`;
+  }
+  const altMatch = me.match(/^Only non-project proof matched \('(.+?)'/i);
+  if (altMatch) {
+    return `${altMatch[1]} (indirect fit)`;
+  }
+  if (/^no (candidate proofs|matching)/i.test(me) || !me) {
+    return 'No direct project overlap yet';
+  }
+  return me;
+}
+
+function formatShortWhyNow(match: RankedFounderMatch): string {
+  if (match.primary_signal?.title) {
+    const date = match.primary_signal.source_published_at;
+    return date ? `${match.primary_signal.title} (${date})` : match.primary_signal.title;
+  }
+  const now = match.why_now_summary?.trim() ?? '';
+  return (
+    now
+      .replace(/\s*Conversation signal only \(no explicit hiring source recorded\)\.?/i, '')
+      .replace(/^No dated Why Now signal available.*$/i, 'No recent dated signal')
+      .replace(/^No dated public signals recorded.*$/i, 'No recent dated signal') ||
+    'No recent dated signal'
+  );
+}
+
 function buildRelevanceNote(match: RankedFounderMatch): string {
   const me = match.why_me_summary?.trim() ?? '';
-  if (me && !/^no matching/i.test(me)) {
+  const proofMatch = me.match(/^Candidate proof '(.+?)' \([^)]+\) aligns via (.+?)\.?$/i);
+  if (proofMatch) {
+    return `${proofMatch[1]} · ${proofMatch[2]}`;
+  }
+  if (me && !/^no (matching|candidate proofs)/i.test(me) && !/^only non-project/i.test(me)) {
     return me;
   }
-  return match.why_them_summary?.trim() || 'Matches your selected startup interests.';
+  const focusMatch = match.why_them_summary?.match(/aligns with candidate focus on ([^.]+)\./i);
+  if (focusMatch) {
+    return `Focus: ${focusMatch[1]}`;
+  }
+  return (
+    match.startup.one_liner?.trim() ||
+    `${formatSectorLabel(match.startup.sector)} · ${match.startup.stage}`
+  );
 }
 
 type FocusFilter = 'all' | 'priority' | 'older' | 'hiring';
@@ -201,7 +282,8 @@ export function SignalFieldPage() {
     );
   }
 
-  const primaryPreview = selectedStartupMatches[0];
+  const primaryPreview =
+    selectedStartupMatches.find((m) => m.thesis_id === pinnedThesisId) ?? selectedStartupMatches[0];
   const highlightedStatus: ResearchStatus | null =
     focusFilter === 'priority'
       ? 'thesis_supported'
@@ -404,12 +486,12 @@ export function SignalFieldPage() {
         )}
       </section>
 
-      {/* Main Two-Column Radar + Sticky Opportunity Brief */}
+      {/* Main Two-Column Radar + Ranked Table (left) & Sticky Selected Opportunity (right) */}
       {loadingMatches ? (
         <LoadingSkeleton rows={4} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-          <div className="min-w-0 lg:col-span-8">
+          <div className="min-w-0 lg:col-span-8 lg:col-start-1 lg:row-start-1">
             <SignalFieldPlot
               matches={filteredMatches}
               selectedStartupId={selectedStartupId}
@@ -427,85 +509,99 @@ export function SignalFieldPage() {
             />
           </div>
 
-          <aside className="warm-card-glow flex min-w-0 flex-col justify-between rounded-3xl border border-rule p-6 shadow-soft lg:sticky lg:top-24 lg:col-span-4">
+          <aside
+            aria-label="Selected opportunity details"
+            className="warm-card-glow flex min-w-0 flex-col justify-between rounded-3xl border border-rule p-5 shadow-soft lg:sticky lg:top-20 lg:col-span-4 lg:col-start-9 lg:row-span-2 lg:row-start-1"
+          >
             {primaryPreview ? (
-              <div className="space-y-5">
+              <div className="space-y-4">
                 <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
                       <div className="font-mono text-[11px] uppercase tracking-wider text-graphite">
                         Selected Opportunity
                       </div>
-                      <h2 className="mt-1 font-serif text-3xl text-ink">
+                      <h2 className="mt-0.5 truncate font-serif text-2xl text-ink">
                         {primaryPreview.startup.name}
                       </h2>
-                      <p className="mt-0.5 text-sm text-graphite">
-                        {primaryPreview.startup.sector} · {primaryPreview.startup.stage} ·{' '}
-                        {primaryPreview.startup.city}
+                      <p className="mt-0.5 text-xs text-graphite">
+                        {formatSectorLabel(primaryPreview.startup.sector)} ·{' '}
+                        {primaryPreview.startup.stage} · {primaryPreview.startup.city}
                       </p>
                     </div>
-                    <div className="text-right">
-                      <div className="font-mono text-3xl font-semibold tabular-nums text-vermilion">
-                        {primaryPreview.overall_rank_score.toFixed(1)}
+                    <div className="flex shrink-0 items-start gap-2">
+                      <div className="text-right">
+                        <div className="font-mono text-2xl font-semibold tabular-nums text-vermilion">
+                          {primaryPreview.overall_rank_score.toFixed(1)}
+                        </div>
+                        <div className="text-[11px] text-graphite">Match</div>
                       </div>
-                      <div className="text-xs text-graphite">Match</div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedStartupId(null);
+                          setPinnedThesisId(null);
+                          setListOnlySelected(false);
+                        }}
+                        aria-label="Clear selected opportunity"
+                        title="Unpin"
+                        className="rounded-lg border border-rule p-1 text-graphite transition-colors hover:border-ink hover:text-ink"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
-                  <div className="mt-3">
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
                     <ResearchStatusBadge status={primaryPreview.research_status} />
+                    {!primaryPreview.founder.email_publicly_listed &&
+                      !primaryPreview.founder.email && (
+                        <span className="text-xs text-graphite">No public founder email</span>
+                      )}
                   </div>
                 </div>
 
-                {/* Visual Three-Why Meter Bars */}
-                <div className="space-y-4 border-t border-rule pt-4">
-                  <div className="space-y-1.5">
+                {/* Concise Three-Why Meter Bars */}
+                <div className="space-y-3 border-t border-rule pt-3.5">
+                  <div className="space-y-1">
                     <ScoreMeter
                       label="1. Why this company?"
                       score={primaryPreview.why_them_score}
                       tone="ink"
                     />
-                    <p className="text-xs leading-relaxed text-graphite">
-                      {primaryPreview.why_them_summary}
+                    <p className="line-clamp-2 text-xs leading-snug text-graphite">
+                      {formatShortWhyThem(primaryPreview)}
                     </p>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <ScoreMeter
                       label="2. Why you?"
                       score={primaryPreview.why_me_score}
                       tone="evidence"
                     />
-                    <p className="text-xs leading-relaxed text-graphite">
-                      {primaryPreview.why_me_summary}
+                    <p className="line-clamp-2 text-xs leading-snug text-graphite">
+                      {formatShortWhyMe(primaryPreview)}
                     </p>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <ScoreMeter
                       label="3. How recent is this?"
                       score={primaryPreview.why_now_score}
                       tone="vermilion"
                     />
-                    <p className="text-xs leading-relaxed text-graphite">
-                      {primaryPreview.why_now_summary}
+                    <p className="line-clamp-2 text-xs leading-snug text-graphite">
+                      {formatShortWhyNow(primaryPreview)}
                     </p>
                   </div>
                 </div>
-
-                {primaryPreview.evidence_warnings.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 border-t border-rule pt-3">
-                    {primaryPreview.evidence_warnings.slice(0, 2).map((w) => (
-                      <WarningChip key={w} code={w} />
-                    ))}
-                  </div>
-                )}
 
                 {(() => {
                   const hiring = getStartupHiringDisplay(primaryPreview.startup);
                   if (hiring.status === 'open_verified' && hiring.roles.length > 0) {
                     return (
                       <div className="space-y-1.5 border-t border-rule pt-3">
-                        <div className="text-xs font-semibold uppercase tracking-wider text-evidence">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-evidence">
                           Verified openings
                         </div>
                         {hiring.roles.slice(0, 2).map((role, idx) => (
@@ -547,23 +643,25 @@ export function SignalFieldPage() {
                   return null;
                 })()}
 
-                <div className="space-y-2.5 border-t border-rule pt-4">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
+                <div className="space-y-2 border-t border-rule pt-3.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-graphite">
                     Founders to reach out to
                   </div>
                   {selectedStartupMatches.map((m) => (
                     <div
                       key={m.founder.id}
-                      className="space-y-2.5 rounded-2xl border border-rule bg-paper/70 p-3.5 text-sm"
+                      className="space-y-2 rounded-xl border border-rule bg-paper/70 p-2.5 text-sm"
                     >
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="font-semibold text-ink">{m.founder.full_name}</span>
-                        <span className="text-xs text-graphite">{m.founder.role}</span>
+                        <span className="truncate font-semibold text-ink">
+                          {m.founder.full_name}
+                        </span>
+                        <span className="shrink-0 text-xs text-graphite">{m.founder.role}</span>
                       </div>
                       <div className="flex gap-2">
                         <Link
                           to={`/founders/${m.founder.id}`}
-                          className="flex-1 rounded-lg border border-ink/25 bg-white py-1.5 text-center text-xs font-semibold text-ink hover:border-ink"
+                          className="flex-1 rounded-lg border border-ink/25 bg-white py-1 text-center text-xs font-semibold text-ink hover:border-ink"
                         >
                           View founder
                         </Link>
@@ -571,7 +669,7 @@ export function SignalFieldPage() {
                           type="button"
                           disabled={draftingThesisId === m.thesis_id}
                           onClick={() => void handlePrepareIntro(m.thesis_id)}
-                          className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-vermilion py-1.5 text-xs font-semibold text-paper hover:bg-obsidian disabled:opacity-50"
+                          className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-vermilion py-1 text-xs font-semibold text-paper hover:bg-obsidian disabled:opacity-50"
                         >
                           <FileEdit className="h-3 w-3" />
                           {draftingThesisId === m.thesis_id ? 'Opening…' : 'Review email'}
@@ -582,306 +680,300 @@ export function SignalFieldPage() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-2 py-2">
+              <div className="space-y-1.5 py-1">
                 <div className="font-mono text-[11px] uppercase tracking-wider text-graphite">
-                  No startup selected
+                  No startup pinned
                 </div>
-                <p className="text-sm leading-relaxed text-graphite">
-                  Click any dot on the Signal Field chart, or press{' '}
-                  <strong className="font-semibold text-ink">Pin</strong> on a row below, to inspect
-                  match scores and founders.
+                <p className="text-xs leading-relaxed text-graphite">
+                  Click any chart dot or press <strong className="text-ink">Pin</strong> on a
+                  match to see company scores, openings, and founders here.
                 </p>
               </div>
             )}
           </aside>
-        </div>
-      )}
 
-      {/* Synchronized Ranked Founder Matches Table */}
-      <section className="space-y-4 pt-2">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="font-serif text-3xl text-ink">
-              Ranked founder matches ({displayedListMatches.length})
-            </h2>
-            <p className="mt-1 text-sm text-graphite">
-              Ordered from #1 down by your skills, goals, and recent company activity.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {selectedStartupId !== null && (
-              <button
-                type="button"
-                onClick={() => setListOnlySelected((v) => !v)}
-                className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                  listOnlySelected
-                    ? 'border-ink bg-obsidian text-paper'
-                    : 'border-rule bg-white text-graphite hover:border-ink hover:text-ink'
-                }`}
-              >
-                {listOnlySelected
-                  ? `Showing ${primaryPreview?.startup.name ?? 'selected'} only (Show all)`
-                  : 'Show selected company only'}
-              </button>
-            )}
-            <Link
-              to="/founders"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-vermilion hover:underline sm:text-sm"
-            >
-              Open detailed cards
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-        </div>
+          {/* Synchronized Ranked Founder Matches Table */}
+          <section className="min-w-0 space-y-4 lg:col-span-8 lg:col-start-1 lg:row-start-2">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-3xl text-ink">
+                  Ranked founder matches ({displayedListMatches.length})
+                </h2>
+                <p className="mt-1 text-sm text-graphite">
+                  Ranked by your skills, target focus, and recent company signals.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {selectedStartupId !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setListOnlySelected((v) => !v)}
+                    className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      listOnlySelected
+                        ? 'border-ink bg-obsidian text-paper'
+                        : 'border-rule bg-white text-graphite hover:border-ink hover:text-ink'
+                    }`}
+                  >
+                    {listOnlySelected
+                      ? `Showing ${primaryPreview?.startup.name ?? 'selected'} only (Show all)`
+                      : 'Show selected company only'}
+                  </button>
+                )}
+                <Link
+                  to="/founders"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-vermilion hover:underline sm:text-sm"
+                >
+                  Open detailed cards
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </div>
 
-        {displayedListMatches.length === 0 ? (
-          <div className="rounded-2xl border border-rule bg-cardstock/40 p-8 text-center text-sm text-graphite">
-            No startups match those filters right now. Try clicking &ldquo;Reset all filters&rdquo;
-            above.
-          </div>
-        ) : (
-          <div className="overflow-hidden rounded-2xl border border-rule bg-white shadow-soft">
-            {/* Desktop Clean Ranked Table */}
-            <table className="hidden w-full border-collapse text-left md:table">
-              <thead>
-                <tr className="border-b border-rule bg-cardstock/45 font-mono text-[11px] uppercase tracking-[0.1em] text-graphite">
-                  <th scope="col" className="w-16 px-4 py-3 text-center">
-                    Rank
-                  </th>
-                  <th scope="col" className="w-[21%] px-4 py-3">
-                    Founder
-                  </th>
-                  <th scope="col" className="w-[22%] px-4 py-3">
-                    Role &amp; Company
-                  </th>
-                  <th scope="col" className="px-4 py-3">
-                    Why relevant to you
-                  </th>
-                  <th scope="col" className="w-20 px-4 py-3 text-right">
-                    Match
-                  </th>
-                  <th scope="col" className="w-40 px-4 py-3 text-right">
-                    Action
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-rule text-sm">
-                {displayedListMatches.map((m, idx) => {
-                  const rank = idx + 1;
-                  const isRowPinned = pinnedThesisId === m.thesis_id;
-                  return (
-                    <tr
-                      key={m.thesis_id}
-                      onClick={() => handleTogglePinRow(m)}
-                      className={`cursor-pointer transition-colors ${
-                        isRowPinned ? 'bg-vermilion/[0.04]' : 'hover:bg-paper/80'
-                      }`}
-                    >
-                      {/* Explicit Numeric Rank Column */}
-                      <td className="px-4 py-4 text-center align-top">
-                        <span
-                          className={`inline-flex h-7 w-7 items-center justify-center rounded-lg font-mono text-xs font-bold ${
-                            rank === 1
-                              ? 'bg-obsidian text-paper'
-                              : rank <= 3
-                                ? 'bg-vermilion/15 text-vermilion'
-                                : 'bg-cardstock text-ink'
+            {displayedListMatches.length === 0 ? (
+              <div className="rounded-2xl border border-rule bg-cardstock/40 p-8 text-center text-sm text-graphite">
+                No startups match those filters right now. Try clicking &ldquo;Reset all filters&rdquo;
+                above.
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-rule bg-white shadow-soft">
+                {/* Desktop Clean Ranked Table */}
+                <table className="hidden w-full border-collapse text-left md:table">
+                  <thead>
+                    <tr className="border-b border-rule bg-cardstock/45 font-mono text-[11px] uppercase tracking-[0.1em] text-graphite">
+                      <th scope="col" className="w-12 px-3 py-3 text-center">
+                        #
+                      </th>
+                      <th scope="col" className="w-[21%] px-3 py-3">
+                        Founder
+                      </th>
+                      <th scope="col" className="w-[22%] px-3 py-3">
+                        Company
+                      </th>
+                      <th scope="col" className="px-3 py-3">
+                        Why it fits
+                      </th>
+                      <th scope="col" className="w-16 px-3 py-3 text-right">
+                        Match
+                      </th>
+                      <th scope="col" className="w-40 px-3 py-3 text-right">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-rule text-sm">
+                    {displayedListMatches.map((m, idx) => {
+                      const rank = idx + 1;
+                      const isRowPinned =
+                        pinnedThesisId === m.thesis_id ||
+                        (pinnedThesisId === null && selectedStartupId === m.startup.id);
+                      const hiring = getStartupHiringDisplay(m.startup);
+                      return (
+                        <tr
+                          key={m.thesis_id}
+                          onClick={() => handleTogglePinRow(m)}
+                          className={`cursor-pointer transition-colors ${
+                            isRowPinned ? 'bg-vermilion/[0.04]' : 'hover:bg-paper/80'
                           }`}
                         >
-                          {rank}
-                        </span>
-                      </td>
+                          {/* Explicit Numeric Rank Column */}
+                          <td className="px-3 py-3.5 text-center align-top">
+                            <span
+                              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg font-mono text-xs font-bold ${
+                                rank === 1
+                                  ? 'bg-obsidian text-paper'
+                                  : rank <= 3
+                                    ? 'bg-vermilion/15 text-vermilion'
+                                    : 'bg-cardstock text-ink'
+                              }`}
+                            >
+                              {rank}
+                            </span>
+                          </td>
 
-                      {/* Founder Name */}
-                      <td className="px-4 py-4 align-top">
-                        <Link
-                          to={`/founders/${m.founder.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="font-semibold text-ink hover:text-vermilion hover:underline underline-offset-4"
-                        >
-                          {m.founder.full_name}
-                        </Link>
-                        {isRowPinned && (
-                          <div className="mt-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-vermilion">
-                            Pinned on map
-                          </div>
-                        )}
-                      </td>
+                          {/* Founder Name & Role */}
+                          <td className="px-3 py-3.5 align-top">
+                            <Link
+                              to={`/founders/${m.founder.id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="font-semibold text-ink hover:text-vermilion hover:underline underline-offset-4"
+                            >
+                              {m.founder.full_name}
+                            </Link>
+                            <div className="mt-0.5 text-xs text-graphite">{m.founder.role}</div>
+                            {isRowPinned && (
+                              <div className="mt-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-vermilion">
+                                Pinned
+                              </div>
+                            )}
+                          </td>
 
-                      {/* Role & Company */}
-                      <td className="px-4 py-4 align-top">
-                        <div className="font-medium text-ink">{m.startup.name}</div>
-                        <div className="mt-0.5 text-xs text-graphite">
-                          {m.founder.role} · {m.startup.city}
-                        </div>
-                        {(() => {
-                          const hiring = getStartupHiringDisplay(m.startup);
-                          if (hiring.status === 'open_verified' && hiring.roles[0]) {
-                            const r = hiring.roles[0];
-                            return (
-                              <div className="mt-1.5 text-xs text-evidence">
-                                <span className="font-medium">
-                                  {r.title} · {r.location}
-                                </span>{' '}
+                          {/* Company & Hiring Status */}
+                          <td className="px-3 py-3.5 align-top">
+                            <div className="font-medium text-ink">{m.startup.name}</div>
+                            <div className="mt-0.5 text-xs text-graphite">
+                              {m.startup.stage} · {m.startup.city}
+                            </div>
+                            {hiring.status === 'open_verified' && hiring.roles[0] && (
+                              <div className="mt-1 text-xs">
                                 <a
-                                  href={r.applyUrl}
+                                  href={hiring.roles[0].applyUrl}
                                   target="_blank"
                                   rel="noreferrer"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="inline-flex items-center gap-0.5 font-semibold text-vermilion hover:underline"
+                                  className="inline-flex items-center gap-0.5 font-semibold text-evidence hover:underline"
                                 >
-                                  Apply <ExternalLink className="h-2.5 w-2.5" />
+                                  {hiring.roles.length} open{' '}
+                                  {hiring.roles.length === 1 ? 'role' : 'roles'}{' '}
+                                  <ExternalLink className="h-2.5 w-2.5" />
                                 </a>
                               </div>
-                            );
-                          }
-                          if (hiring.status === 'general_application_invited' && hiring.generalInviteUrl) {
-                            return (
-                              <div className="mt-1.5 text-xs text-graphite">
-                                <span>Open to applications</span>{' '}
-                                <a
-                                  href={hiring.generalInviteUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="inline-flex items-center gap-0.5 font-semibold text-vermilion hover:underline"
-                                >
-                                  Careers <ExternalLink className="h-2.5 w-2.5" />
-                                </a>
-                              </div>
-                            );
-                          }
-                          return null;
-                        })()}
-                      </td>
+                            )}
+                            {hiring.status === 'general_application_invited' &&
+                              hiring.generalInviteUrl && (
+                                <div className="mt-1 text-xs">
+                                  <a
+                                    href={hiring.generalInviteUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="inline-flex items-center gap-0.5 font-medium text-vermilion hover:underline"
+                                  >
+                                    Careers <ExternalLink className="h-2.5 w-2.5" />
+                                  </a>
+                                </div>
+                              )}
+                          </td>
 
-                      {/* Concise Relevance Reason */}
-                      <td className="px-4 py-4 align-top">
-                        <p className="line-clamp-2 text-sm leading-snug text-ink/90">
-                          {buildRelevanceNote(m)}
-                        </p>
-                        {m.primary_signal?.source_published_at && (
-                          <p className="mt-1 truncate text-xs text-graphite">
-                            Update ({m.primary_signal.source_published_at}): {m.primary_signal.title}
-                          </p>
-                        )}
-                      </td>
+                          {/* Clean Fit Summary Only */}
+                          <td className="px-3 py-3.5 align-top">
+                            <p className="line-clamp-2 text-sm leading-snug text-ink/90">
+                              {buildRelevanceNote(m)}
+                            </p>
+                          </td>
 
-                      {/* Single Clear Match Score */}
-                      <td className="px-4 py-4 text-right align-top">
-                        <span className="font-mono text-base font-semibold tabular-nums text-ink">
-                          {m.overall_rank_score.toFixed(1)}
-                        </span>
-                      </td>
+                          {/* Single Clear Match Score */}
+                          <td className="px-3 py-3.5 text-right align-top">
+                            <span className="font-mono text-base font-semibold tabular-nums text-ink">
+                              {m.overall_rank_score.toFixed(1)}
+                            </span>
+                          </td>
 
-                      {/* Compact Actions */}
-                      <td
-                        className="px-4 py-4 text-right align-top"
-                        onClick={(e) => e.stopPropagation()}
+                          {/* Compact Actions */}
+                          <td
+                            className="px-3 py-3.5 text-right align-top"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => handleTogglePinRow(m)}
+                                title={
+                                  isRowPinned
+                                    ? 'Unpin company'
+                                    : 'Pin company to inspect details'
+                                }
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                                  isRowPinned
+                                    ? 'border-vermilion/40 bg-vermilion/10 text-vermilion'
+                                    : 'border-rule bg-paper text-graphite hover:border-ink hover:text-ink'
+                                }`}
+                              >
+                                <Crosshair className="h-3 w-3" />
+                                {isRowPinned ? 'Pinned' : 'Pin'}
+                              </button>
+
+                              <Link
+                                to={`/founders/${m.founder.id}`}
+                                className="rounded-lg border border-ink/25 bg-white px-2.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-ink hover:bg-obsidian hover:text-paper"
+                              >
+                                View founder
+                              </Link>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+
+                {/* Mobile Clean Ranked Rows (< 768px) */}
+                <div className="divide-y divide-rule md:hidden">
+                  {displayedListMatches.map((m, idx) => {
+                    const rank = idx + 1;
+                    const isRowPinned =
+                      pinnedThesisId === m.thesis_id ||
+                      (pinnedThesisId === null && selectedStartupId === m.startup.id);
+                    return (
+                      <div
+                        key={m.thesis_id}
+                        className={`flex gap-3 p-4 ${isRowPinned ? 'bg-vermilion/[0.04]' : ''}`}
                       >
-                        <div className="inline-flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleTogglePinRow(m)}
-                            title={isRowPinned ? 'Unpin from chart' : 'Pin company on chart above'}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                              isRowPinned
-                                ? 'border-vermilion/40 bg-vermilion/10 text-vermilion'
-                                : 'border-rule bg-paper text-graphite hover:border-ink hover:text-ink'
+                        <div className="flex flex-col items-center pt-0.5">
+                          <span className="font-mono text-[9px] uppercase tracking-wider text-graphite">
+                            Rank
+                          </span>
+                          <span
+                            className={`mt-1 inline-flex h-7 w-7 items-center justify-center rounded-lg font-mono text-xs font-bold ${
+                              rank === 1
+                                ? 'bg-obsidian text-paper'
+                                : rank <= 3
+                                  ? 'bg-vermilion/15 text-vermilion'
+                                  : 'bg-cardstock text-ink'
                             }`}
                           >
-                            <Crosshair className="h-3 w-3" />
-                            {isRowPinned ? 'Pinned' : 'Pin'}
-                          </button>
-
-                          <Link
-                            to={`/founders/${m.founder.id}`}
-                            className="rounded-lg border border-ink/25 bg-white px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-ink hover:bg-obsidian hover:text-paper"
-                          >
-                            View founder
-                          </Link>
+                            {rank}
+                          </span>
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
 
-            {/* Mobile Clean Ranked Rows (< 768px) */}
-            <div className="divide-y divide-rule md:hidden">
-              {displayedListMatches.map((m, idx) => {
-                const rank = idx + 1;
-                const isRowPinned = pinnedThesisId === m.thesis_id;
-                return (
-                  <div
-                    key={m.thesis_id}
-                    className={`flex gap-3 p-4 ${isRowPinned ? 'bg-vermilion/[0.04]' : ''}`}
-                  >
-                    <div className="flex flex-col items-center pt-0.5">
-                      <span className="font-mono text-[9px] uppercase tracking-wider text-graphite">
-                        Rank
-                      </span>
-                      <span
-                        className={`mt-1 inline-flex h-7 w-7 items-center justify-center rounded-lg font-mono text-xs font-bold ${
-                          rank === 1
-                            ? 'bg-obsidian text-paper'
-                            : rank <= 3
-                              ? 'bg-vermilion/15 text-vermilion'
-                              : 'bg-cardstock text-ink'
-                        }`}
-                      >
-                        {rank}
-                      </span>
-                    </div>
-
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <Link
-                          to={`/founders/${m.founder.id}`}
-                          className="truncate font-semibold text-ink hover:text-vermilion"
-                        >
-                          {m.founder.full_name}
-                        </Link>
-                        <span className="shrink-0 font-mono text-sm font-semibold text-ink">
-                          {m.overall_rank_score.toFixed(1)}
-                        </span>
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <Link
+                              to={`/founders/${m.founder.id}`}
+                              className="truncate font-semibold text-ink hover:text-vermilion"
+                            >
+                              {m.founder.full_name}
+                            </Link>
+                            <span className="shrink-0 font-mono text-sm font-semibold text-ink">
+                              {m.overall_rank_score.toFixed(1)}
+                            </span>
+                          </div>
+                          <div className="text-xs text-graphite">
+                            <strong className="font-medium text-ink">{m.startup.name}</strong> ·{' '}
+                            {m.founder.role} · {m.startup.city}
+                          </div>
+                          <p className="line-clamp-2 text-xs leading-relaxed text-ink/85">
+                            {buildRelevanceNote(m)}
+                          </p>
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePinRow(m)}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                                isRowPinned
+                                  ? 'border-vermilion/40 bg-vermilion/10 text-vermilion'
+                                  : 'border-rule bg-paper text-graphite'
+                              }`}
+                            >
+                              <Crosshair className="h-3 w-3" />
+                              {isRowPinned ? 'Pinned' : 'Pin'}
+                            </button>
+                            <Link
+                              to={`/founders/${m.founder.id}`}
+                              className="rounded-lg border border-ink/25 bg-white px-3 py-1 text-xs font-semibold text-ink"
+                            >
+                              View founder
+                            </Link>
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-xs text-graphite">
-                        <strong className="font-medium text-ink">{m.startup.name}</strong> ·{' '}
-                        {m.founder.role}
-                      </div>
-                      <p className="line-clamp-2 text-xs leading-relaxed text-ink/85">
-                        {buildRelevanceNote(m)}
-                      </p>
-                      <div className="flex items-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => handleTogglePinRow(m)}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                            isRowPinned
-                              ? 'border-vermilion/40 bg-vermilion/10 text-vermilion'
-                              : 'border-rule bg-paper text-graphite'
-                          }`}
-                        >
-                          <Crosshair className="h-3 w-3" />
-                          {isRowPinned ? 'Pinned' : 'Pin'}
-                        </button>
-                        <Link
-                          to={`/founders/${m.founder.id}`}
-                          className="rounded-lg border border-ink/25 bg-white px-3 py-1 text-xs font-semibold text-ink"
-                        >
-                          View founder
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </section>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

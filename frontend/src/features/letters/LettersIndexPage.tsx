@@ -95,7 +95,7 @@ export function LettersIndexPage() {
       <div className="mx-auto max-w-xl rounded-2xl border border-rule bg-white p-10 text-center shadow-soft">
         <h1 className="font-serif text-3xl text-ink">Prepare founder emails</h1>
         <p className="mt-2.5 text-sm text-graphite sm:text-base">
-          Add your resume in My Profile first so we can draft personalised emails around your work.
+          Add your resume in My Profile first.
         </p>
         <Link
           to="/identity?start=upload"
@@ -117,7 +117,7 @@ export function LettersIndexPage() {
           Write with <span className="italic">real proof</span>
         </h1>
         <p className="mt-1.5 text-sm text-graphite sm:text-base">
-          Pick a founder to draft a short, personal message supported by your projects and their news.
+          Generate, review, and edit personalised founder emails.
         </p>
       </header>
 

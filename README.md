@@ -15,8 +15,7 @@ Cold email outreach for discovering Indian startups and connecting with their fo
 - **Profile & CV parsing:** Upload a text-selectable PDF resume, enter a profile manually, or load built-in demo profiles.
 - **Evidence-based matching (`Discover`):** Ranks founders across *Why Them*, *Why You*, and *Why Now* on the Signal Field chart and founder table.
 - **Verified hiring links:** Displays verified employer application URLs alongside company signals.
-- **Claim-checked outreach (`Outreach`):** Drafts founder emails one by one and flags unsupported metrics, skills, or hiring claims before export.
-- **Local tracking (`Outreach History`):** Logs drafts, exports, replies, follow-ups, and coffee chats locally without sending emails to founders.
+- **Outreach:** Generate, review, edit and track personalised founder emails.
 
 ## Tech Stack
 

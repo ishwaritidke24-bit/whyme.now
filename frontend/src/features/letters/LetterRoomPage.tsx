@@ -232,12 +232,12 @@ export function LetterRoomPage() {
       if (mode === 'copy' && navigator.clipboard?.writeText) {
         try {
           await navigator.clipboard.writeText(fullPayload);
-          setStatusNotice('Copied draft and source notes to clipboard (logged locally; no email sent).');
+          setStatusNotice('Copied draft to clipboard.');
         } catch {
-          setStatusNotice('Prepared draft below for copying (logged locally; no email sent).');
+          setStatusNotice('Prepared draft below for copying.');
         }
       } else {
-        setStatusNotice('Exported draft and source notes below (logged locally; no email sent).');
+        setStatusNotice('Exported draft below.');
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : 'Failed to export draft.');
@@ -363,9 +363,7 @@ export function LetterRoomPage() {
                 <label className="font-mono text-[11px] uppercase tracking-wider text-graphite">
                   Email draft
                 </label>
-                <span className="text-xs text-graphite">
-                  Saved locally · Nothing is sent automatically
-                </span>
+                <span className="text-xs text-graphite">Saved locally</span>
               </div>
               <textarea
                 rows={11}
@@ -417,9 +415,7 @@ export function LetterRoomPage() {
                 <span className="text-sm font-semibold text-evidence">
                   Exported Draft ({exportResult.mode})
                 </span>
-                <span className="font-mono text-xs text-graphite">
-                  Logged locally · No email sent
-                </span>
+                <span className="font-mono text-xs text-graphite">Saved locally</span>
               </div>
               {exportResult.readiness_warnings.length > 0 && (
                 <p className="mt-3 text-xs text-ochre">
@@ -446,18 +442,16 @@ export function LetterRoomPage() {
 
             <div className="mt-4 space-y-3 border-t border-rule pt-4">
               <p className="text-sm text-graphite">
-                Direct founder emailing is turned off by design. To preview formatting in your own
-                inbox, verify your personal test email in{' '}
+                Verify your personal email in{' '}
                 <Link to="/identity" className="font-semibold text-vermilion underline">
                   My Profile
-                </Link>
-                . Copy &amp; Export above work independently anytime.
+                </Link>{' '}
+                to send yourself an inbox preview.
               </p>
 
               {syntheticDemoOnly ? (
                 <div className="rounded-xl border border-ochre/30 bg-ochre/10 p-3 text-xs text-ink">
-                  Outbound SMTP test sending is disabled in public synthetic demo mode. Use Copy
-                  Draft or Export w/ Citations above.
+                  Email preview is disabled in demo mode. Use Copy Draft or Export w/ Citations above.
                 </div>
               ) : (
                 <form onSubmit={handleCandidateTestSend} className="flex flex-wrap gap-2.5">
@@ -538,10 +532,6 @@ export function LetterRoomPage() {
                 ))}
               </div>
             )}
-
-            <p className="mt-4 text-xs leading-relaxed text-graphite">
-              {auditReport?.traceability_note}
-            </p>
           </section>
 
           {/* Evidence Thread Rail */}
@@ -650,9 +640,7 @@ export function LetterRoomPage() {
                 onChange={(e) => void handleHumanReviewToggle(e.target.checked)}
                 className="mt-1 h-4 w-4 accent-evidence"
               />
-              <span>
-                I checked every fact and confirm this email accurately represents my work.
-              </span>
+              <span>I checked the facts and confirmed this draft.</span>
             </label>
           </section>
         </aside>

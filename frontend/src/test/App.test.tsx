@@ -600,6 +600,43 @@ describe('WHYME.NOW Editorial Frontend', () => {
     });
   });
 
+  it('pins a ranked match to display concise Selected Opportunity details without raw update lines', async () => {
+    installMockFetch();
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/field']}>
+        <WorkspaceProvider>
+          <AppRoutes />
+        </WorkspaceProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Ranked founder matches \(2\)/i)).toBeInTheDocument();
+    });
+
+    // Ranked table omits raw "Update (YYYY-MM-DD): ..." clutter
+    expect(screen.queryByText(/Update \(2026-11-07\):/i)).not.toBeInTheDocument();
+
+    const pinButtons = screen.getAllByRole('button', { name: /^Pin$/i });
+    await user.click(pinButtons[0]);
+
+    const aside = screen.getByLabelText('Selected opportunity details');
+    expect(aside).toHaveTextContent('Selected Opportunity');
+    expect(aside).toHaveTextContent('Sarvam AI');
+    expect(aside).toHaveTextContent('1. Why this company?');
+    expect(aside).toHaveTextContent('2. Why you?');
+    expect(aside).toHaveTextContent('3. How recent is this?');
+    expect(aside).toHaveTextContent('Verified openings');
+    expect(aside).toHaveTextContent('Backend Engineer - API Team');
+    expect(aside).toHaveTextContent('Founders to reach out to');
+    expect(aside).toHaveTextContent('Dr. Vivek Raghavan');
+
+    await user.click(screen.getByRole('button', { name: /Clear selected opportunity/i }));
+    expect(aside).toHaveTextContent('No startup pinned');
+  });
+
   it('renders Founder Dossier with exact Sarvam sources and Three-Why narrative', async () => {
     installMockFetch();
 
