@@ -1,16 +1,26 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.candidates import router as candidates_router
 from app.api.intelligence import router as intelligence_router
 from app.config import settings
+from app.database import init_db
 
 
 def create_app() -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        init_db()
+        yield
+
     app = FastAPI(
         title=settings.app_name,
         description="Evidence-first founder discovery and opportunity intelligence workspace.",
         version="0.2.0",
+        lifespan=lifespan,
     )
 
     app.add_middleware(

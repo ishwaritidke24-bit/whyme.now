@@ -5,13 +5,15 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 import pytest
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import sessionmaker
 
 from app.config import settings
-from app.database import build_engine, init_db
+from app.database import build_engine, get_db, init_db
+from app.main import create_app
 from app.models import CandidateProfile, CandidateProof, Founder, PublicSignal, Startup
 from app.seed import load_validated_seed, seed_curated_database
 from app.validation.source_validator import SignalSeedRecord, validate_curated_dataset_dict
@@ -22,6 +24,26 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 def _load_seed_raw() -> dict:
     return json.loads(Path(settings.seed_data_path).read_text(encoding="utf-8"))
+
+
+def test_app_startup_creates_missing_tables(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    db_url = f"sqlite:///{(tmp_path / 'startup_test.db').as_posix()}"
+    engine = build_engine(db_url)
+    monkeypatch.setattr("app.database.engine", engine)
+    SessionTesting = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+    app = create_app()
+
+    def override_get_db():
+        with SessionTesting() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as client:
+        tables = set(inspect(engine).get_table_names())
+        assert {"candidate_profiles", "startups"}.issubset(tables)
+        assert client.get("/api/candidates").status_code == 200
+        assert client.get("/api/startups").status_code == 200
+    engine.dispose()
 
 
 def test_alembic_upgrade_and_downgrade_roundtrip(tmp_path: Path) -> None:
