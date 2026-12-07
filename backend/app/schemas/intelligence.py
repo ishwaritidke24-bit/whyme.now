@@ -100,6 +100,7 @@ class StartupSummarySchema(BaseModel):
     review_status: str
     captured_at: date
     is_synthetic_fixture: bool
+    discovery_source: str = "curated"
 
     @computed_field
     @property
@@ -374,3 +375,128 @@ class RelationshipEventResponse(BaseModel):
     metadata_json: dict[str, Any]
     is_synthetic_fixture: bool
     occurred_at: datetime
+
+
+class DiscoverStartupsRequest(BaseModel):
+    force_refresh: bool = False
+    max_queries: Optional[int] = Field(default=None, ge=1, le=3)
+    reference_date: Optional[date] = None
+
+
+class DiscoveredFounderSchema(BaseModel):
+    full_name: str
+    role: str
+    bio_summary: str
+    background_tags: list[str] = Field(default_factory=list)
+    source_url: str
+    email: Optional[str] = None
+    email_source_url: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    x_url: Optional[str] = None
+    github_url: Optional[str] = None
+
+
+class DiscoveredSignalSchema(BaseModel):
+    signal_type: str
+    title: str
+    summary: str
+    signal_tags: list[str] = Field(default_factory=list)
+    source_url: str
+    source_published_at: Optional[str] = None
+    is_hiring_signal: bool = False
+
+
+class DiscoveredHiringRoleSchema(BaseModel):
+    title: str
+    location: str = "India"
+    source_url: str
+    required_skills: list[str] = Field(default_factory=list)
+
+
+class DiscoveryCatalogueSourceSchema(BaseModel):
+    name: str
+    url: str
+
+
+class DiscoveredStartupPreviewSchema(BaseModel):
+    slug: str
+    name: str
+    website_url: str
+    one_liner: str
+    evidence_summary: str = ""
+    relevance_reason: str = ""
+    catalogue_sources: list["DiscoveryCatalogueSourceSchema"] = Field(default_factory=list)
+    sector: str
+    stage: str
+    city: str
+    careers_url: Optional[str] = None
+    tech_stack_tags: list[str] = Field(default_factory=list)
+    problem_tags: list[str] = Field(default_factory=list)
+    is_explicitly_hiring: bool = False
+    hiring_source_url: Optional[str] = None
+    hiring_roles: list[DiscoveredHiringRoleSchema] = Field(default_factory=list)
+    founders: list[DiscoveredFounderSchema] = Field(default_factory=list)
+    signals: list[DiscoveredSignalSchema] = Field(default_factory=list)
+    source_urls: list[str] = Field(default_factory=list)
+
+    why_them_score: float
+    why_me_score: float
+    why_now_score: float
+    contribution_potential: float
+    signal_freshness: float
+    overall_rank_score: float
+    research_status: str
+    why_them_summary: str
+    why_me_summary: str
+    why_now_summary: str
+    evidence_warnings: list[str] = Field(default_factory=list)
+    email_available: bool = False
+    email_actionability_label: str = "Not yet discovered"
+    already_in_db: bool = False
+    saved_startup_id: Optional[int] = None
+    discovered_at: Optional[str] = None
+
+
+class NeedsVerificationStartupSchema(BaseModel):
+    name: str
+    source_title: str
+    source_url: str
+    source_snippet: str = ""
+    description: str = ""
+    industry: str = ""
+    location: str = ""
+    website_url: str = ""
+    relevance_score: int = 0
+    relevance_reason: str = ""
+    catalogue_sources: list[DiscoveryCatalogueSourceSchema] = Field(default_factory=list)
+    verification_status: str
+    verification_reason: str
+    verification_urls: list[str] = Field(default_factory=list)
+
+
+class CandidateDiscoveryResponse(BaseModel):
+    candidate_id: int
+    run_id: Optional[int] = None
+    status: str
+    cached: bool = False
+    stale_for_profile: bool = False
+    keys_configured: bool = False
+    gemini_configured: bool = False
+    queries: list[str] = Field(default_factory=list)
+    discovered_startups: list[DiscoveredStartupPreviewSchema] = Field(default_factory=list)
+    needs_verification: list[NeedsVerificationStartupSchema] = Field(default_factory=list)
+    provider_meta: dict[str, Any] = Field(default_factory=dict)
+    created_at: Optional[datetime] = None
+
+
+class SaveDiscoveredStartupRequest(BaseModel):
+    startup_slug: str = Field(..., min_length=1, max_length=160)
+    run_id: Optional[int] = None
+    reference_date: Optional[date] = None
+
+
+class SaveDiscoveredStartupResponse(BaseModel):
+    saved_startup_id: int
+    already_existed: bool = False
+    name: str
+    slug: str

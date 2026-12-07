@@ -208,6 +208,7 @@ export interface StartupSummary {
   review_status: string;
   captured_at: string;
   is_synthetic_fixture: boolean;
+  discovery_source?: string;
 }
 
 export interface StartupDetail extends StartupSummary {
@@ -403,4 +404,116 @@ export interface RelationshipEvent {
   metadata_json: Record<string, unknown>;
   is_synthetic_fixture: boolean;
   occurred_at: string;
+}
+
+export interface DiscoveredFounderPreview {
+  full_name: string;
+  role: string;
+  bio_summary: string;
+  background_tags: string[];
+  source_url: string;
+  email: string | null;
+  email_source_url: string | null;
+  linkedin_url: string | null;
+  x_url: string | null;
+  github_url: string | null;
+}
+
+export interface DiscoveredSignalPreview {
+  signal_type: string;
+  title: string;
+  summary: string;
+  signal_tags: string[];
+  source_url: string;
+  source_published_at: string | null;
+  is_hiring_signal: boolean;
+}
+
+export interface DiscoveredHiringRolePreview {
+  title: string;
+  location: string;
+  source_url: string;
+  required_skills: string[];
+}
+
+export interface DiscoveredStartupPreview {
+  slug: string;
+  name: string;
+  website_url: string;
+  one_liner: string;
+  evidence_summary?: string;
+  relevance_reason?: string;
+  catalogue_sources?: DiscoveryCatalogueSource[];
+  sector: string;
+  stage: string;
+  city: string;
+  careers_url: string | null;
+  tech_stack_tags: string[];
+  problem_tags: string[];
+  is_explicitly_hiring: boolean;
+  hiring_source_url: string | null;
+  hiring_roles: DiscoveredHiringRolePreview[];
+  founders: DiscoveredFounderPreview[];
+  signals: DiscoveredSignalPreview[];
+  source_urls: string[];
+  why_them_score: number;
+  why_me_score: number;
+  why_now_score: number;
+  contribution_potential: number;
+  signal_freshness: number;
+  overall_rank_score: number;
+  research_status: ResearchStatus;
+  why_them_summary: string;
+  why_me_summary: string;
+  why_now_summary: string;
+  evidence_warnings: string[];
+  email_available: boolean;
+  email_actionability_label: string;
+  already_in_db: boolean;
+  saved_startup_id: number | null;
+  discovered_at: string | null;
+}
+
+export interface DiscoveryCatalogueSource {
+  name: string;
+  url: string;
+}
+
+export interface NeedsVerificationStartup {
+  name: string;
+  source_title: string;
+  source_url: string;
+  source_snippet: string;
+  description?: string;
+  industry?: string;
+  location?: string;
+  website_url?: string;
+  relevance_score?: number;
+  relevance_reason?: string;
+  catalogue_sources?: DiscoveryCatalogueSource[];
+  verification_status: string;
+  verification_reason: string;
+  verification_urls: string[];
+}
+
+export interface CandidateDiscoveryResponse {
+  candidate_id: number;
+  run_id: number | null;
+  status: string;
+  cached: boolean;
+  stale_for_profile: boolean;
+  keys_configured: boolean;
+  gemini_configured?: boolean;
+  queries: string[];
+  discovered_startups: DiscoveredStartupPreview[];
+  needs_verification: NeedsVerificationStartup[];
+  provider_meta: Record<string, unknown>;
+  created_at: string | null;
+}
+
+export interface SaveDiscoveredStartupResponse {
+  saved_startup_id: number;
+  already_existed: boolean;
+  name: string;
+  slug: string;
 }

@@ -79,5 +79,19 @@ class Settings(BaseSettings):
     apollo_api_key: Optional[str] = None
     apollo_base_url: str = "https://api.apollo.io"
 
+    # Candidate-based live startup discovery (Gemini + Tavily; server-side only)
+    gemini_api_key: Optional[str] = None
+    gemini_base_url: str = "https://generativelanguage.googleapis.com"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    tavily_api_key: Optional[str] = None
+    tavily_base_url: str = "https://api.tavily.com"
+
+    # Cost / rate-limit guardrails for free-tier APIs
+    discovery_max_queries: int = 3
+    discovery_tavily_max_results_per_query: int = 5
+    discovery_max_extract_urls: int = 0
+    discovery_max_candidates_to_structure: int = 8
+    discovery_cache_ttl_hours: int = 24
+
 
 settings = Settings()

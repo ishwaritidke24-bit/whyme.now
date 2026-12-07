@@ -112,6 +112,12 @@ class Startup(Base):
     review_status: Mapped[str] = mapped_column(String(40), nullable=False, default="source_reviewed")
     captured_at: Mapped[date] = mapped_column(Date, nullable=False)
     is_synthetic_fixture: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    discovery_source: Mapped[str] = mapped_column(String(48), nullable=False, default="curated")
+    discovered_for_candidate_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("candidate_profiles.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
 
     founders: Mapped[list["Founder"]] = relationship(
         back_populates="startup",
@@ -285,3 +291,23 @@ class RelationshipEvent(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
 
     thesis: Mapped["ContactThesis"] = relationship(back_populates="events")
+
+
+class CandidateDiscoveryRun(Base):
+    """Cached and audit-logged live Gemini + Tavily startup discovery run per candidate."""
+
+    __tablename__ = "candidate_discovery_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    candidate_id: Mapped[int] = mapped_column(
+        ForeignKey("candidate_profiles.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    profile_signature: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="completed")
+    queries_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    results_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    provider_meta_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)

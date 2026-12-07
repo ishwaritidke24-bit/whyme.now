@@ -10,6 +10,7 @@ import {
   ResearchStatusBadge,
   formatDiscoveryProvider,
 } from '../../components/EditorialBadges';
+import { LiveDiscoveryPanel } from '../../components/LiveDiscoveryPanel';
 import { useWorkspace } from '../../hooks/useWorkspace';
 import type { RankedFounderMatch } from '../../types/api';
 import { getStartupHiringDisplay, rankRolesForCandidate } from '../../utils/hiring';
@@ -220,6 +221,8 @@ export function FounderMatchesPage() {
         </div>
       </header>
 
+      <LiveDiscoveryPanel />
+
       {actionError && (
         <div className="rounded-xl border border-vermilion/40 bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
           {actionError}
@@ -345,6 +348,11 @@ export function FounderMatchesPage() {
                 <span className="text-sm text-graphite">
                   {m.founder.role} · <strong className="font-medium text-ink">{m.startup.name}</strong>
                 </span>
+                {m.startup.discovery_source === 'live_web_discovery' && (
+                  <span className="rounded bg-vermilion/10 px-2 py-0.5 text-[11px] font-semibold text-vermilion">
+                    Live Discovery
+                  </span>
+                )}
                 <ResearchStatusBadge status={m.research_status} />
                 <EmailActionabilityBadge
                   founder={m.founder}

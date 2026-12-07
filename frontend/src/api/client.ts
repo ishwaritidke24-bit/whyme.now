@@ -2,6 +2,7 @@ import type {
   AuditReport,
   CVUploadResponse,
   CandidateDeleteResponse,
+  CandidateDiscoveryResponse,
   CandidateProfile,
   CandidateProfileSummary,
   CandidateProof,
@@ -17,6 +18,7 @@ import type {
   ProofKind,
   RankedFounderMatch,
   RelationshipEvent,
+  SaveDiscoveredStartupResponse,
   ScoreBreakdown,
   StartupDetail,
   TestEmailConfirmResponse,
@@ -263,6 +265,35 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(referenceDate ? { reference_date: referenceDate } : {}),
     }),
+
+  // Live Startup Discovery (Gemini + Tavily)
+  getCandidateDiscovery: (candidateId: number) =>
+    request<CandidateDiscoveryResponse>(`/api/candidates/${candidateId}/discover-startups`),
+  discoverStartupsLive: (
+    candidateId: number,
+    options?: { forceRefresh?: boolean; maxQueries?: number },
+  ) =>
+    request<CandidateDiscoveryResponse>(`/api/candidates/${candidateId}/discover-startups`, {
+      method: 'POST',
+      body: JSON.stringify({
+        force_refresh: options?.forceRefresh ?? false,
+        max_queries: options?.maxQueries,
+      }),
+    }),
+  saveDiscoveredStartup: (
+    candidateId: number,
+    payload: { startupSlug: string; runId?: number | null },
+  ) =>
+    request<SaveDiscoveredStartupResponse>(
+      `/api/candidates/${candidateId}/discover-startups/save`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          startup_slug: payload.startupSlug,
+          run_id: payload.runId ?? null,
+        }),
+      },
+    ),
 
   // Letter Room
   listCandidateLetters: (candidateId: number) =>

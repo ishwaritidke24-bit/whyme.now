@@ -20,10 +20,12 @@ from app.schemas.intelligence import (
     AuditReportResponse,
     BatchLetterCreateRequest,
     CalculateMatchesRequest,
+    CandidateDiscoveryResponse,
     CandidateTestSendRequest,
     CandidateTestSendResponse,
     ClaimBindRequest,
     ContactThesisResponse,
+    DiscoverStartupsRequest,
     EmailReadinessResponse,
     FounderDetailResponse,
     FounderEmailDiscoveryResponse,
@@ -36,6 +38,8 @@ from app.schemas.intelligence import (
     RankedFounderMatchResponse,
     RelationshipEventCreate,
     RelationshipEventResponse,
+    SaveDiscoveredStartupRequest,
+    SaveDiscoveredStartupResponse,
     ScoreBreakdownResponse,
     StartupDetailResponse,
 )
@@ -48,6 +52,13 @@ from app.services.email_delivery import (
     send_candidate_test_email,
 )
 from app.services.letter_generator import create_draft_for_thesis
+from app.services.startup_discovery import (
+    DiscoveryUnavailableError,
+    DiscoveryUpstreamError,
+    get_cached_discovery_for_candidate,
+    run_live_startup_discovery,
+    save_discovered_startup_to_db,
+)
 from app.services.three_why_engine import (
     calculate_founder_matches_for_candidate,
     regenerate_single_thesis,
@@ -471,6 +482,75 @@ def list_ranked_founders(
         results.append(_thesis_to_ranked_match(db, t))
 
     return results
+
+
+@router.get("/candidates/{candidate_id}/discover-startups", response_model=CandidateDiscoveryResponse)
+def get_candidate_live_discovery_cache(
+    candidate_id: int,
+    db: Session = Depends(get_db),
+) -> CandidateDiscoveryResponse:
+    candidate = db.get(CandidateProfile, candidate_id)
+    if candidate is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate profile not found.")
+    _assert_candidate_demo_allowed(candidate)
+    res = get_cached_discovery_for_candidate(db, candidate_id)
+    return CandidateDiscoveryResponse(**res)
+
+
+@router.post("/candidates/{candidate_id}/discover-startups", response_model=CandidateDiscoveryResponse)
+def discover_candidate_startups_live(
+    candidate_id: int,
+    payload: Optional[DiscoverStartupsRequest] = None,
+    db: Session = Depends(get_db),
+) -> CandidateDiscoveryResponse:
+    candidate = db.get(CandidateProfile, candidate_id)
+    if candidate is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate profile not found.")
+    _assert_candidate_demo_allowed(candidate)
+    req = payload or DiscoverStartupsRequest()
+    try:
+        res = run_live_startup_discovery(
+            db,
+            candidate_id,
+            force_refresh=req.force_refresh,
+            max_queries=req.max_queries,
+            reference_date=req.reference_date,
+        )
+    except DiscoveryUnavailableError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except DiscoveryUpstreamError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return CandidateDiscoveryResponse(**res)
+
+
+@router.post("/candidates/{candidate_id}/discover-startups/save", response_model=SaveDiscoveredStartupResponse)
+def save_discovered_candidate_startup(
+    candidate_id: int,
+    payload: SaveDiscoveredStartupRequest,
+    db: Session = Depends(get_db),
+) -> SaveDiscoveredStartupResponse:
+    candidate = db.get(CandidateProfile, candidate_id)
+    if candidate is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate profile not found.")
+    _assert_candidate_demo_allowed(candidate)
+    if settings.synthetic_demo_only:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Saving discovered startups is disabled in public synthetic-only demo mode.",
+        )
+    try:
+        res = save_discovered_startup_to_db(
+            db,
+            candidate_id,
+            startup_slug=payload.startup_slug,
+            run_id=payload.run_id,
+            reference_date=payload.reference_date,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return SaveDiscoveredStartupResponse(**res)
 
 
 @router.get("/theses/{thesis_id}", response_model=ContactThesisResponse)

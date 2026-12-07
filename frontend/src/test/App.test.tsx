@@ -355,6 +355,7 @@ function installMockFetch(overrides?: {
     },
   ];
   let currentLetter = { ...MOCK_LETTER_1 };
+  let candidateADiscovery: Record<string, unknown> | null = null;
 
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -431,6 +432,163 @@ function installMockFetch(overrides?: {
       }
       if (url.includes('/api/candidates/1/founders') || url.endsWith('/api/candidates/1/matches/calculate')) {
         return ok(MOCK_MATCHES_A);
+      }
+      if (url.endsWith('/api/candidates/1/discover-startups') && method === 'GET') {
+        if (candidateADiscovery) {
+          return ok(candidateADiscovery);
+        }
+        return ok({
+          candidate_id: 1,
+          run_id: null,
+          status: 'not_run',
+          cached: false,
+          stale_for_profile: false,
+          keys_configured: true,
+          gemini_configured: true,
+          queries: [],
+          discovered_startups: [],
+          needs_verification: [],
+          provider_meta: {},
+          created_at: null,
+        });
+      }
+      if (url.endsWith('/api/candidates/2/discover-startups') && method === 'GET') {
+        return ok({
+          candidate_id: 2,
+          run_id: 72,
+          status: 'completed',
+          cached: true,
+          stale_for_profile: false,
+          keys_configured: true,
+          queries: ['DevDock official website product about team recent announcement'],
+          discovered_startups: [],
+          needs_verification: [
+            {
+              name: 'DevDock',
+              source_title: 'DevDock',
+              source_url: 'https://www.indiaaccelerator.co/portfolio-brands/',
+              source_snippet: 'DevDock builds a TypeScript API schema workspace.',
+              relevance_score: 9,
+              relevance_reason: 'Matches your skills: TypeScript, React; aligns with target areas: developer tools.',
+              catalogue_sources: [
+                { name: 'India Accelerator Portfolio Brands', url: 'https://www.indiaaccelerator.co/portfolio-brands/' },
+              ],
+              verification_status: 'needs_verification',
+              verification_reason: 'No matching official company website or product evidence was found.',
+              verification_urls: ['https://inc42.com/buzz/devdock'],
+            },
+          ],
+          provider_meta: {},
+          created_at: '2026-12-07T12:00:00Z',
+        });
+      }
+      if (url.endsWith('/api/candidates/1/discover-startups') && method === 'POST') {
+        candidateADiscovery = {
+          candidate_id: 1,
+          run_id: 71,
+          status: 'completed',
+          cached: false,
+          stale_for_profile: false,
+          keys_configured: true,
+          queries: ['VectorPulse AI official website product about team recent announcement'],
+          discovered_startups: [
+            {
+              slug: 'vectorpulse-ai',
+              name: 'VectorPulse AI',
+              website_url: 'https://vectorpulse.in',
+              one_liner: 'Python & FastAPI inference proxy startup in Bengaluru.',
+              sector: 'AI Infrastructure',
+              stage: 'Seed',
+              city: 'Bengaluru',
+              careers_url: 'https://vectorpulse.in/careers',
+              tech_stack_tags: ['python', 'fastapi', 'vllm'],
+              problem_tags: ['llm-inference'],
+              is_explicitly_hiring: false,
+              hiring_source_url: 'https://vectorpulse.in/careers',
+              hiring_roles: [],
+              founders: [
+                {
+                  full_name: 'Siddharth Rao',
+                  role: 'Founder & CEO',
+                  bio_summary: 'Founder of VectorPulse AI.',
+                  background_tags: ['python', 'vllm'],
+                  source_url: 'https://vectorpulse.in/about',
+                  email: null,
+                  email_source_url: null,
+                  linkedin_url: null,
+                  x_url: null,
+                  github_url: null,
+                },
+              ],
+              signals: [],
+              source_urls: ['https://vectorpulse.in'],
+              why_them_score: 88.0,
+              why_me_score: 74.0,
+              why_now_score: 62.0,
+              contribution_potential: 78.9,
+              signal_freshness: 62.0,
+              overall_rank_score: 75.2,
+              research_status: 'thesis_supported',
+              why_them_summary: 'VectorPulse AI aligns with LLM inference.',
+              why_me_summary: 'Matches FastAPI Quantized LLM Inference Proxy.',
+              why_now_summary: 'Product Launch: vLLM proxy.',
+              evidence_warnings: [],
+              email_available: false,
+              email_actionability_label: 'Not yet discovered',
+              already_in_db: false,
+              saved_startup_id: null,
+              discovered_at: '2026-12-07T12:00:00Z',
+            },
+          ],
+          provider_meta: {
+            duplicate_existing_skipped: ['Sarvam AI'],
+            source_catalogue_total_records: 195,
+            source_catalogue_relevant_company_count: 2,
+            source_catalogue_sources: [
+              { id: 'startupbootcamp', name: 'Startupbootcamp Portfolio', url: 'https://www.startupbootcamp.in/portfolio', extracted_records: 20, startup_records: 20 },
+              { id: 'india_accelerator', name: 'India Accelerator Portfolio Brands', url: 'https://www.indiaaccelerator.co/portfolio-brands/', extracted_records: 65, startup_records: 65 },
+              { id: 'indiaai_compendium', name: 'IndiaAI Impact Startups Compendium', url: 'https://d19ob9sqegt2wc.cloudfront.net/stage/uploads/India_s_AI_Impact_Startups_Compendium_Report_Design_For_Web_4089ae98f7.pdf', extracted_records: 110, startup_records: 97 },
+            ],
+            gemini_enrichment_status: 'provider_unavailable',
+            gemini_notice: 'Gemini AI enrichment is temporarily unavailable (HTTP 503); showing source-grounded Tavily leads.',
+            tavily_raw_result_count: 2,
+            tavily_total_raw_result_count: 2,
+            tavily_candidate_source_hits: 1,
+            tavily_rejected_count: 1,
+            tavily_result_diagnostics: [],
+            tavily_verification_result_diagnostics: [
+              {
+                query: 'Indian LLM inference startups Bengaluru Python FastAPI',
+                title: 'VectorPulse AI',
+                domain: 'vectorpulse.in',
+                url: 'https://vectorpulse.in',
+                snippet: 'Python and vLLM inference infrastructure.',
+                accepted: true,
+                rejection_reason: null,
+              },
+              {
+                query: 'Indian LLM inference startups Bengaluru Python FastAPI',
+                title: 'Startup event',
+                domain: 'reactday.in',
+                url: 'https://reactday.in/jobs',
+                snippet: 'An event jobs listing.',
+                accepted: false,
+                rejection_reason: 'event_or_conference_result',
+              },
+            ],
+          },
+          needs_verification: [],
+          created_at: '2026-12-07T12:00:00Z',
+        };
+        return ok(candidateADiscovery);
+      }
+      if (url.endsWith('/api/candidates/1/discover-startups/save') && method === 'POST') {
+        return ok({
+          saved_startup_id: 99,
+          already_existed: false,
+          name: 'VectorPulse AI',
+          slug: 'vectorpulse-ai',
+        });
       }
       if (url.includes('/api/candidates/2/founders') || url.endsWith('/api/candidates/2/matches/calculate')) {
         return ok(MOCK_MATCHES_B);
@@ -925,5 +1083,73 @@ describe('WHYME.NOW Editorial Frontend', () => {
     expect(checkboxes.length).toBeGreaterThanOrEqual(2);
     await user.click(checkboxes[1]);
     expect(screen.getByRole('button', { name: /Generate 2 drafts/i })).toBeInTheDocument();
+  });
+
+  it('runs candidate-specific live startup discovery, saves startups to DB, and switches per candidate', async () => {
+    installMockFetch();
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/field']}>
+        <WorkspaceProvider>
+          <AppRoutes />
+        </WorkspaceProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Discover Startups/i })).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('heading', { name: /Newly discovered startups for Aarav Kulkarni/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Discover Startups/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'VectorPulse AI' })).toBeInTheDocument();
+      expect(screen.getByText(/Gemini AI enrichment is temporarily unavailable/i)).toBeInTheDocument();
+      expect(screen.getByText('Tavily source snippet')).toBeInTheDocument();
+      expect(screen.getByText(/Tavily verification diagnostics: 2 raw results/i)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'New verified discoveries' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Existing researched startups' })).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText('VectorPulse AI official website product about team recent announcement'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Existing companies skipped: 1/i)).toBeInTheDocument();
+
+    // Save discovered startup to database
+    await user.click(screen.getByRole('button', { name: /Save to Database/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Saved to Database/i)).toBeInTheDocument();
+    });
+
+    // Switch candidate to Profile B and verify Profile B's cached discovery swaps in cleanly
+    await user.click(screen.getByRole('button', { name: 'Switch active profile' }));
+    await user.click(screen.getByRole('option', { name: /Diya Nair/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Potential discoveries needing verification' })).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('heading', { name: /Newly discovered startups for Diya Nair/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'VectorPulse AI' })).not.toBeInTheDocument();
+    expect(screen.getByText('DevDock')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Existing researched startups' })).toBeInTheDocument();
+    expect(screen.getByText(/Why it matches Diya Nair: Matches your skills/i)).toBeInTheDocument();
+
+    // Return to Profile A and verify its saved candidate-specific discovery is restored.
+    await user.click(screen.getByRole('button', { name: 'Switch active profile' }));
+    await user.click(screen.getByRole('option', { name: /Aarav Kulkarni/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'VectorPulse AI' })).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('heading', { name: /Newly discovered startups for Aarav Kulkarni/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'DevDock India' })).not.toBeInTheDocument();
   });
 });

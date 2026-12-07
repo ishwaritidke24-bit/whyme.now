@@ -3,7 +3,7 @@ import re
 import threading
 from typing import Any, Optional
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -863,7 +863,13 @@ def calculate_founder_matches_for_candidate(
             db.scalars(
                 select(Startup)
                 .options(selectinload(Startup.founders), selectinload(Startup.signals))
-                .where(Startup.is_synthetic_fixture.is_(False))
+                .where(
+                    Startup.is_synthetic_fixture.is_(False),
+                    or_(
+                        Startup.discovered_for_candidate_id.is_(None),
+                        Startup.discovered_for_candidate_id == candidate_id,
+                    ),
+                )
                 .order_by(Startup.id.asc())
             ).all()
         )

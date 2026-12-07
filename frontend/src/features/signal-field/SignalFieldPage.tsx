@@ -19,6 +19,7 @@ import {
   LoadingSkeleton,
   ResearchStatusBadge,
 } from '../../components/EditorialBadges';
+import { LiveDiscoveryPanel } from '../../components/LiveDiscoveryPanel';
 import { useWorkspace } from '../../hooks/useWorkspace';
 import type { RankedFounderMatch, ResearchStatus } from '../../types/api';
 import { getStartupHiringDisplay, rankRolesForCandidate } from '../../utils/hiring';
@@ -334,7 +335,6 @@ export function SignalFieldPage() {
             .
           </p>
         </div>
-
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
@@ -357,6 +357,8 @@ export function SignalFieldPage() {
           </button>
         </div>
       </header>
+
+      <LiveDiscoveryPanel />
 
       {actionError && (
         <div className="rounded-2xl border border-vermilion/40 bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
@@ -856,7 +858,14 @@ export function SignalFieldPage() {
 
                           {/* Company & Hiring Status */}
                           <td className="px-3 py-3.5 align-top">
-                            <div className="font-medium text-ink">{m.startup.name}</div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-medium text-ink">{m.startup.name}</span>
+                              {m.startup.discovery_source === 'live_web_discovery' && (
+                                <span className="rounded bg-vermilion/10 px-1.5 py-0.5 text-[10px] font-semibold text-vermilion">
+                                  Live Discovery
+                                </span>
+                              )}
+                            </div>
                             <div className="mt-0.5 text-xs text-graphite">
                               {m.startup.stage} · {m.startup.city}
                             </div>

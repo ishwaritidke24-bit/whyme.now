@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type {
+  CandidateDiscoveryResponse,
   CandidateProfile,
   CandidateProfileSummary,
   FounderSummary,
@@ -18,12 +19,19 @@ interface WorkspaceContextValue {
   loadingMatches: boolean;
   syntheticDemoOnly: boolean;
   error: string | null;
+  discoveryRun: CandidateDiscoveryResponse | null;
+  discoveringStartups: boolean;
+  discoveryStage: string | null;
+  discoveryError: string | null;
+  savingStartupSlug: string | null;
   clearError: () => void;
   selectCandidate: (id: number | null) => Promise<void>;
   deleteCandidate: (id: number) => Promise<void>;
   refreshAll: (preferredId?: number | null) => Promise<void>;
   refreshActiveCandidate: () => Promise<void>;
   recalculateMatches: (candidateId?: number, referenceDate?: string) => Promise<RankedFounderMatch[]>;
+  runLiveStartupDiscovery: (forceRefresh?: boolean) => Promise<CandidateDiscoveryResponse | null>;
+  saveDiscoveredStartup: (startupSlug: string) => Promise<boolean>;
   updateFounderInMatches: (founderId: number, patch: Partial<FounderSummary>) => void;
   loadSyntheticFixtures: () => Promise<CandidateProfile[]>;
   selectDemoFixture: (fixtureKey: 'A' | 'B' | 'C') => Promise<CandidateProfile | null>;
@@ -62,17 +70,41 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [loadingMatches, setLoadingMatches] = useState<boolean>(false);
   const [syntheticDemoOnly, setSyntheticDemoOnly] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [discoveryRun, setDiscoveryRun] = useState<CandidateDiscoveryResponse | null>(null);
+  const [discoveringStartups, setDiscoveringStartups] = useState<boolean>(false);
+  const [discoveryStage, setDiscoveryStage] = useState<string | null>(null);
+  const [discoveryError, setDiscoveryError] = useState<string | null>(null);
+  const [savingStartupSlug, setSavingStartupSlug] = useState<string | null>(null);
   const inFlightMatchesRef = useRef<Map<string, Promise<RankedFounderMatch[]>>>(new Map());
   const selectionSeqRef = useRef<number>(0);
   const activeCandidateIdRef = useRef<number | null>(activeCandidateId);
 
   const clearError = useCallback(() => setError(null), []);
 
+  const loadDiscoveryCacheFor = useCallback(async (candidateId: number, seq: number) => {
+    try {
+      const res = await api.getCandidateDiscovery(candidateId);
+      if (seq !== selectionSeqRef.current || activeCandidateIdRef.current !== candidateId) return;
+      if (res && typeof res.status === 'string') {
+        setDiscoveryRun(res);
+      } else {
+        setDiscoveryRun(null);
+      }
+    } catch (err) {
+      if (seq === selectionSeqRef.current && activeCandidateIdRef.current === candidateId) {
+        setDiscoveryRun(null);
+        const msg =
+          err instanceof ApiError ? err.detail : 'Could not load saved discovery results.';
+        setDiscoveryError(msg);
+      }
+    }
+  }, []);
+
   const loadMatchesFor = useCallback(
     async (candidateId: number, options?: { forceRecalculate?: boolean; seq?: number }) => {
       const forceRecalculate = options?.forceRecalculate ?? true;
       const seq = options?.seq;
-      const cacheKey = `${candidateId}:${forceRecalculate ? 'calc' : 'list'}`;
+      const cacheKey = `${candidateId}:${seq ?? 'manual'}:${forceRecalculate ? 'calc' : 'list'}`;
       const existingPromise = inFlightMatchesRef.current.get(cacheKey);
       if (existingPromise) {
         return existingPromise;
@@ -125,6 +157,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const seq = ++selectionSeqRef.current;
       // Clear stale results from the previously selected candidate immediately
       setMatches([]);
+      setDiscoveryRun(null);
+      setDiscoveryError(null);
+      setDiscoveringStartups(false);
+      setDiscoveryStage(null);
+      setSavingStartupSlug(null);
       setError(null);
 
       if (id === null) {
@@ -137,6 +174,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      activeCandidateIdRef.current = id;
+      setActiveCandidateId(id);
+      setActiveCandidate(null);
       setLoadingProfile(true);
       setLoadingMatches(true);
       try {
@@ -146,10 +186,18 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         setActiveCandidateId(id);
         setActiveCandidate(profile);
         window.localStorage.setItem(STORAGE_KEY, String(id));
-        await loadMatchesFor(id, { forceRecalculate: true, seq });
+        await Promise.all([
+          loadMatchesFor(id, { forceRecalculate: true, seq }),
+          loadDiscoveryCacheFor(id, seq),
+        ]);
       } catch (err) {
         if (seq === selectionSeqRef.current) {
+          activeCandidateIdRef.current = null;
+          setActiveCandidateId(null);
+          setActiveCandidate(null);
           setMatches([]);
+          setDiscoveryRun(null);
+          window.localStorage.removeItem(STORAGE_KEY);
           const msg = err instanceof ApiError ? err.detail : 'Failed to load candidate profile.';
           setError(msg);
         }
@@ -160,7 +208,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [loadMatchesFor],
+    [loadMatchesFor, loadDiscoveryCacheFor],
   );
 
   const refreshAll = useCallback(
@@ -169,6 +217,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setLoadingProfile(true);
       setLoadingMatches(true);
       setMatches([]);
+      setDiscoveryRun(null);
+      setDiscoveryError(null);
+      setDiscoveringStartups(false);
+      setDiscoveryStage(null);
+      setSavingStartupSlug(null);
       setError(null);
       try {
         const [candList, startupList, healthRes] = await Promise.all([
@@ -204,7 +257,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           setActiveCandidateId(targetId);
           setActiveCandidate(profile);
           window.localStorage.setItem(STORAGE_KEY, String(targetId));
-          await loadMatchesFor(targetId, { forceRecalculate: true, seq });
+          await Promise.all([
+            loadMatchesFor(targetId, { forceRecalculate: true, seq }),
+            loadDiscoveryCacheFor(targetId, seq),
+          ]);
         } else {
           activeCandidateIdRef.current = null;
           setActiveCandidateId(null);
@@ -225,7 +281,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [loadMatchesFor],
+    [loadMatchesFor, loadDiscoveryCacheFor],
   );
 
   const refreshActiveCandidate = useCallback(async () => {
@@ -259,11 +315,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }
         return recalculated;
       } catch (err) {
-        if (targetId === activeCandidateIdRef.current) {
+        if (seq === selectionSeqRef.current && targetId === activeCandidateIdRef.current) {
           setMatches([]);
+          const msg = err instanceof ApiError ? err.detail : 'Failed to recalculate matches.';
+          setError(msg);
         }
-        const msg = err instanceof ApiError ? err.detail : 'Failed to recalculate matches.';
-        setError(msg);
         return [];
       } finally {
         if (seq === selectionSeqRef.current) {
@@ -272,6 +328,99 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [],
+  );
+
+  const runLiveStartupDiscovery = useCallback(
+    async (forceRefresh = false): Promise<CandidateDiscoveryResponse | null> => {
+      const targetId = activeCandidateIdRef.current;
+      if (targetId === null) return null;
+      const seq = selectionSeqRef.current;
+      setDiscoveringStartups(true);
+      setDiscoveryError(null);
+      setDiscoveryStage('Preparing searches from this candidate’s profile…');
+
+      const t1 = window.setTimeout(() => {
+        if (seq === selectionSeqRef.current) {
+          setDiscoveryStage('Searching Indian startups & official pages via Tavily…');
+        }
+      }, 1800);
+      const t2 = window.setTimeout(() => {
+        if (seq === selectionSeqRef.current) {
+          setDiscoveryStage('Structuring evidence & scoring fit against your profile…');
+        }
+      }, 4500);
+
+      try {
+        const res = await api.discoverStartupsLive(targetId, { forceRefresh });
+        if (seq !== selectionSeqRef.current || activeCandidateIdRef.current !== targetId) {
+          return null;
+        }
+        setDiscoveryRun(res);
+        await recalculateMatches(targetId);
+        return res;
+      } catch (err) {
+        if (seq === selectionSeqRef.current && activeCandidateIdRef.current === targetId) {
+          const msg =
+            err instanceof ApiError
+              ? err.detail
+              : 'Live startup discovery is unavailable right now.';
+          setDiscoveryError(msg);
+        }
+        return null;
+      } finally {
+        window.clearTimeout(t1);
+        window.clearTimeout(t2);
+        if (seq === selectionSeqRef.current) {
+          setDiscoveringStartups(false);
+          setDiscoveryStage(null);
+        }
+      }
+    },
+    [recalculateMatches],
+  );
+
+  const saveDiscoveredStartup = useCallback(
+    async (startupSlug: string): Promise<boolean> => {
+      const targetId = activeCandidateIdRef.current;
+      if (targetId === null) return false;
+      const seq = selectionSeqRef.current;
+      setSavingStartupSlug(startupSlug);
+      setDiscoveryError(null);
+      try {
+        const saved = await api.saveDiscoveredStartup(targetId, {
+          startupSlug,
+          runId: discoveryRun?.run_id ?? null,
+        });
+        if (seq !== selectionSeqRef.current || activeCandidateIdRef.current !== targetId) {
+          return true;
+        }
+        setDiscoveryRun((prev) =>
+          prev
+            ? {
+                ...prev,
+                discovered_startups: prev.discovered_startups.map((item) =>
+                  item.slug === startupSlug
+                    ? { ...item, already_in_db: true, saved_startup_id: saved.saved_startup_id }
+                    : item,
+                ),
+              }
+            : prev,
+        );
+        await recalculateMatches(targetId);
+        return true;
+      } catch (err) {
+        if (seq === selectionSeqRef.current && activeCandidateIdRef.current === targetId) {
+          const msg = err instanceof ApiError ? err.detail : 'Could not save startup to database.';
+          setDiscoveryError(msg);
+        }
+        return false;
+      } finally {
+        if (seq === selectionSeqRef.current) {
+          setSavingStartupSlug(null);
+        }
+      }
+    },
+    [discoveryRun?.run_id, recalculateMatches],
   );
 
   const loadSyntheticFixtures = useCallback(async () => {
@@ -367,12 +516,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         loadingMatches,
         syntheticDemoOnly,
         error,
+        discoveryRun,
+        discoveringStartups,
+        discoveryStage,
+        discoveryError,
+        savingStartupSlug,
         clearError,
         selectCandidate,
         deleteCandidate,
         refreshAll,
         refreshActiveCandidate,
         recalculateMatches,
+        runLiveStartupDiscovery,
+        saveDiscoveredStartup,
         updateFounderInMatches,
         loadSyntheticFixtures,
         selectDemoFixture,
