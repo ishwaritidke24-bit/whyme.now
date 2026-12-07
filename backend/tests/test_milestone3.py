@@ -924,3 +924,84 @@ def test_public_source_email_discovery_rules_and_endpoint(m3_env, monkeypatch) -
     assert body["email_discovery_status"] == "found"
     assert body["email"] == f"{first_token}@sarvam.ai"
     assert body["email_discovery_provider"] == "public_web_discovery"
+
+
+def test_apollo_payload_email_only_and_status_classification() -> None:
+    import json as _json
+    import httpx
+    from app.models import Founder, Startup
+    from app.services.email_discovery import (
+        discover_email_with_apollo,
+        reset_apollo_circuit_breaker,
+    )
+
+    reset_apollo_circuit_breaker()
+    founder = Founder(full_name="Soham Ganatra", role="Co-Founder & CEO", bio_summary="CEO", source_url="https://composio.dev", captured_at=FIXED_REF_DATE)
+    startup = Startup(name="Composio", slug="composio", one_liner="Agent tools", sector="AI", stage="Seed", city="Bengaluru", website_url="https://composio.dev", captured_at=FIXED_REF_DATE)
+
+    captured_payload: dict = {}
+    call_count = 0
+
+    def _restricted_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal captured_payload, call_count
+        call_count += 1
+        assert request.headers.get("x-api-key") == "dummy_apollo_key"
+        captured_payload = _json.loads(request.content.decode("utf-8"))
+        return httpx.Response(403, json={"error": "The api/v1/people/match API is not included in your Free plan."})
+
+    with httpx.Client(transport=httpx.MockTransport(_restricted_handler)) as mock_http:
+        # Disabled by default -> zero HTTP calls made
+        disabled_res, disabled_msg = discover_email_with_apollo(founder, startup, api_key="dummy_apollo_key", client=mock_http)
+        assert disabled_res is None and disabled_msg is None
+        assert call_count == 0
+
+        # When explicitly enabled -> sends email-only payload and records 403 circuit breaker
+        res, err_msg = discover_email_with_apollo(founder, startup, api_key="dummy_apollo_key", client=mock_http, enabled=True)
+        assert res is None
+        assert err_msg is not None and "permission restricted" in err_msg.lower()
+        assert call_count == 1
+        assert captured_payload == {
+            "first_name": "Soham",
+            "last_name": "Ganatra",
+            "domain": "composio.dev",
+            "reveal_personal_emails": False,
+            "reveal_phone_number": False,
+        }
+
+        # Second call does not retry the known 403 restriction
+        res2, err_msg2 = discover_email_with_apollo(founder, startup, api_key="dummy_apollo_key", client=mock_http, enabled=True)
+        assert res2 is None and err_msg2 == err_msg
+        assert call_count == 1
+    reset_apollo_circuit_breaker()
+
+
+def test_email_prioritization_startup_diversity_and_profile_differentiation(m3_env) -> None:
+    client, _app, _SessionTesting, fixture_ids = m3_env
+    cand_ai, cand_ts = fixture_ids[0], fixture_ids[1]
+
+    ai_matches = client.post(
+        f"/api/candidates/{cand_ai}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    ).json()
+    ts_matches = client.post(
+        f"/api/candidates/{cand_ts}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    ).json()
+
+    # 1. Startups with discovered emails rank before startups without discovered emails
+    first_no_email_idx = next(
+        i for i, m in enumerate(ai_matches) if not m["startup_email_available"]
+    )
+    assert all(m["startup_email_available"] for m in ai_matches[:first_no_email_idx])
+    assert len(ai_matches) == 25  # Startups without emails appear lower, never hidden
+
+    # 2. Startup diversity: top slots represent distinct companies before repeating a second founder
+    top_actionable_startups = [m["startup"]["slug"] for m in ai_matches[:5]]
+    assert len(set(top_actionable_startups)) == 5
+
+    # 3. Safe verification preference: TrueFoundry's Safe founder leads TrueFoundry ahead of Catch-all peers when relevant,
+    #    while Profile B (Frontend/TS) still ranks Maxim AI / Composio ahead of TrueFoundry based on candidate relevance
+    assert ai_matches[0]["startup"]["slug"] == "truefoundry"
+    assert ai_matches[0]["email_actionability_label"] == "Email verified safe"
+    assert ts_matches[0]["startup"]["slug"] != "truefoundry"
+    assert [m["startup"]["slug"] for m in ai_matches[:4]] != [m["startup"]["slug"] for m in ts_matches[:4]]

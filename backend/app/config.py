@@ -74,7 +74,8 @@ class Settings(BaseSettings):
     truzelo_api_key: Optional[str] = None
     truzelo_base_url: str = "https://truzelo.com"
 
-    # Optional Apollo discovery API key (server-side only; activated only when configured)
+    # Optional Apollo discovery API (disabled by default; enable only on a paid/API-enabled plan)
+    apollo_api_enabled: bool = False
     apollo_api_key: Optional[str] = None
     apollo_base_url: str = "https://api.apollo.io"
 

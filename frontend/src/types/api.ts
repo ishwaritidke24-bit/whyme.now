@@ -237,6 +237,9 @@ export interface RankedFounderMatch {
   why_them_summary: string;
   why_me_summary: string;
   why_now_summary: string;
+  founder_email_available?: boolean;
+  startup_email_available?: boolean;
+  email_actionability_label?: string;
   reference_date: string;
 }
 

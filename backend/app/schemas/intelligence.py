@@ -150,6 +150,9 @@ class RankedFounderMatchResponse(BaseModel):
     why_them_summary: str
     why_me_summary: str
     why_now_summary: str
+    founder_email_available: bool = False
+    startup_email_available: bool = False
+    email_actionability_label: str = "Not yet discovered"
     reference_date: date
 
 

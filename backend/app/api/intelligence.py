@@ -51,6 +51,7 @@ from app.services.letter_generator import create_draft_for_thesis
 from app.services.three_why_engine import (
     calculate_founder_matches_for_candidate,
     regenerate_single_thesis,
+    sort_ranked_theses_with_diversity,
 )
 from app.services.email_discovery import discover_founder_public_email
 from app.services.truzelo_client import (
@@ -95,8 +96,36 @@ def _load_letter_with_thesis_or_404(db: Session, letter_id: int) -> tuple[Outrea
     return letter, thesis
 
 
+def _compute_email_actionability_meta(thesis: ContactThesis) -> tuple[bool, bool, str]:
+    f = thesis.founder
+    founder_email_ok = bool(f.email and f.email.strip() and f.email_publicly_listed)
+    startup_founders = list(getattr(thesis.startup, "founders", None) or [f])
+    startup_email_ok = any(
+        bool(sf.email and sf.email.strip() and sf.email_publicly_listed)
+        for sf in startup_founders
+    )
+    if founder_email_ok:
+        ver_status = (f.email_verification_status or "").lower()
+        if ver_status == "safe" or f.email_deliverability_checked == "mx_valid":
+            label = "Email verified safe"
+        elif ver_status == "catch_all" or f.email_deliverability_checked == "smtp_inconclusive":
+            label = "Catch-all / unconfirmed"
+        elif ver_status == "risky":
+            label = "Risky email"
+        elif ver_status == "invalid" or f.email_deliverability_checked == "invalid":
+            label = "Invalid email"
+        else:
+            label = "Founder email available"
+    elif f.email_discovery_status == "not_found":
+        label = "No public email found"
+    else:
+        label = "Not yet discovered"
+    return founder_email_ok, startup_email_ok, label
+
+
 def _thesis_to_ranked_match(db: Session, thesis: ContactThesis) -> RankedFounderMatchResponse:
     primary_sig = db.get(PublicSignal, thesis.primary_signal_id) if thesis.primary_signal_id else None
+    f_avail, s_avail, action_label = _compute_email_actionability_meta(thesis)
     return RankedFounderMatchResponse(
         thesis_id=thesis.id,
         candidate_id=thesis.candidate_id,
@@ -114,6 +143,9 @@ def _thesis_to_ranked_match(db: Session, thesis: ContactThesis) -> RankedFounder
         why_them_summary=thesis.why_them_summary,
         why_me_summary=thesis.why_me_summary,
         why_now_summary=thesis.why_now_summary,
+        founder_email_available=f_avail,
+        startup_email_available=s_avail,
+        email_actionability_label=action_label,
         reference_date=thesis.reference_date,
     )
 
@@ -404,13 +436,12 @@ def list_ranked_founders(
     stmt = (
         select(ContactThesis)
         .options(
-            selectinload(ContactThesis.startup),
+            selectinload(ContactThesis.startup).selectinload(Startup.founders),
             selectinload(ContactThesis.founder),
         )
         .where(ContactThesis.candidate_id == candidate_id)
-        .order_by(ContactThesis.overall_rank_score.desc(), ContactThesis.contribution_potential.desc(), ContactThesis.founder_id.asc())
     )
-    theses = list(db.scalars(stmt).all())
+    theses = sort_ranked_theses_with_diversity(list(db.scalars(stmt).all()))
 
     results: list[RankedFounderMatchResponse] = []
     search_low = search.strip().lower() if search else None

@@ -770,6 +770,80 @@ def _get_candidate_calc_lock(candidate_id: int) -> threading.Lock:
         return lock
 
 
+def _founder_has_discovered_email(founder: Founder) -> bool:
+    return bool(founder.email and founder.email.strip() and founder.email_publicly_listed)
+
+
+def _founder_is_safe_email(founder: Founder) -> bool:
+    return _founder_has_discovered_email(founder) and (
+        founder.email_verification_status == "safe"
+        or founder.email_deliverability_checked == "mx_valid"
+    )
+
+
+def sort_ranked_theses_with_diversity(theses: list[ContactThesis]) -> list[ContactThesis]:
+    """
+    Order ContactTheses while preserving pure research scores (overall_rank_score untouched):
+      1. Prioritize startups with at least one publicly sourced founder email over those without.
+      2. Within each startup group, pick the most actionable & relevant founder first so multiple
+         founders at the same company are staggered across diversity rounds (avoiding single-company domination).
+      3. Rank startups/founders by candidate relevance (overall_rank_score), with a modest ranking-only
+         preference (+5.0 sort weight) when a Safe verified email is available.
+      4. Startups without discovered emails remain lower in the list, ordered by candidate relevance + diversity.
+    """
+    if not theses:
+        return []
+
+    startup_tier_map: dict[int, int] = {}
+    by_startup: dict[int, list[ContactThesis]] = {}
+    for t in theses:
+        by_startup.setdefault(t.startup_id, []).append(t)
+        founders_to_check = list(getattr(t.startup, "founders", None) or [t.founder])
+        tier = 0
+        for f in founders_to_check:
+            if _founder_is_safe_email(f):
+                tier = 2
+                break
+            if _founder_has_discovered_email(f) and f.email_verification_status != "invalid":
+                tier = max(tier, 1)
+        startup_tier_map[t.startup_id] = max(startup_tier_map.get(t.startup_id, 0), tier)
+
+    round_by_thesis_id: dict[int, int] = {}
+    for sid, group in by_startup.items():
+        group.sort(
+            key=lambda t: (
+                not _founder_is_safe_email(t.founder),
+                not (_founder_has_discovered_email(t.founder) and t.founder.email_verification_status != "invalid"),
+                -t.overall_rank_score,
+                -t.contribution_potential,
+                t.founder_id,
+            )
+        )
+        for idx, thesis in enumerate(group):
+            round_by_thesis_id[thesis.id] = idx
+
+    def _sort_key(t: ContactThesis) -> tuple[int, int, int, float, float, float, int]:
+        st_tier = startup_tier_map.get(t.startup_id, 0)
+        has_startup_email = st_tier > 0
+        f_usable = _founder_has_discovered_email(t.founder) and t.founder.email_verification_status != "invalid"
+        div_round = round_by_thesis_id.get(t.id, 0)
+        # Separate ranking weight for Safe verification without inflating stored overall_rank_score
+        safe_pref = 5.0 if (st_tier == 2 and t.overall_rank_score > 0 and (div_round == 0 or _founder_is_safe_email(t.founder))) else 0.0
+        # In actionable round 1+, prefer secondary founders who also have usable emails
+        secondary_missing_penalty = 1 if (has_startup_email and div_round > 0 and not f_usable) else 0
+        return (
+            0 if has_startup_email else 1,
+            div_round,
+            secondary_missing_penalty,
+            -(t.overall_rank_score + safe_pref),
+            -t.overall_rank_score,
+            -t.contribution_potential,
+            t.founder_id,
+        )
+
+    return sorted(theses, key=_sort_key)
+
+
 def calculate_founder_matches_for_candidate(
     db: Session,
     candidate_id: int,
@@ -812,8 +886,7 @@ def calculate_founder_matches_for_candidate(
         for t in theses:
             db.refresh(t)
 
-        theses.sort(key=lambda t: (-t.overall_rank_score, -t.contribution_potential, t.founder_id))
-        return theses
+        return sort_ranked_theses_with_diversity(theses)
 
 
 def regenerate_single_thesis(

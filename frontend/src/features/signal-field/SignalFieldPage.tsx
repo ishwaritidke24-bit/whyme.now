@@ -13,6 +13,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
+  EmailActionabilityBadge,
   EmailDiscoveryBadge,
   EmailVerificationBadge,
   LoadingSkeleton,
@@ -833,11 +834,17 @@ export function SignalFieldPage() {
                               {m.founder.full_name}
                             </Link>
                             <div className="mt-0.5 text-xs text-graphite">{m.founder.role}</div>
-                            {isRowPinned && (
-                              <div className="mt-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-vermilion">
-                                Pinned
-                              </div>
-                            )}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              <EmailActionabilityBadge
+                                founder={m.founder}
+                                labelOverride={m.email_actionability_label}
+                              />
+                              {isRowPinned && (
+                                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-vermilion">
+                                  Pinned
+                                </span>
+                              )}
+                            </div>
                           </td>
 
                           {/* Company & Hiring Status */}
@@ -973,6 +980,12 @@ export function SignalFieldPage() {
                           <div className="text-xs text-graphite">
                             <strong className="font-medium text-ink">{m.startup.name}</strong> ·{' '}
                             {m.founder.role} · {m.startup.city}
+                          </div>
+                          <div>
+                            <EmailActionabilityBadge
+                              founder={m.founder}
+                              labelOverride={m.email_actionability_label}
+                            />
                           </div>
                           <p className="line-clamp-2 text-xs leading-relaxed text-ink/85">
                             {buildRelevanceNote(m)}

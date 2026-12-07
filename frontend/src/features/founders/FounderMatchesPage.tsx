@@ -3,6 +3,7 @@ import { ArrowRight, ExternalLink, Search, SlidersHorizontal } from 'lucide-reac
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
+  EmailActionabilityBadge,
   EmailDiscoveryBadge,
   EmailVerificationBadge,
   LoadingSkeleton,
@@ -340,6 +341,10 @@ export function FounderMatchesPage() {
                   {m.founder.role} · <strong className="font-medium text-ink">{m.startup.name}</strong>
                 </span>
                 <ResearchStatusBadge status={m.research_status} />
+                <EmailActionabilityBadge
+                  founder={m.founder}
+                  labelOverride={m.email_actionability_label}
+                />
                 <EmailDiscoveryBadge
                   discoveryStatus={m.founder.email_discovery_status}
                   email={m.founder.email_publicly_listed ? m.founder.email : null}

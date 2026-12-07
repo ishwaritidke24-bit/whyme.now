@@ -153,6 +153,80 @@ export function EmailDiscoveryBadge({
   );
 }
 
+export function getEmailActionabilityIndicator(founder: {
+  email?: string | null;
+  email_publicly_listed?: boolean;
+  email_discovery_status?: string;
+  email_verification_status?: string;
+  email_deliverability_checked?: string;
+}): { label: string; className: string } {
+  const hasEmail = Boolean(founder.email && founder.email_publicly_listed);
+  if (hasEmail) {
+    const ver = (founder.email_verification_status || '').toLowerCase();
+    if (ver === 'safe' || founder.email_deliverability_checked === 'mx_valid') {
+      return {
+        label: 'Email verified safe',
+        className: 'border-evidence/30 bg-evidence/10 text-evidence',
+      };
+    }
+    if (ver === 'catch_all' || founder.email_deliverability_checked === 'smtp_inconclusive') {
+      return {
+        label: 'Catch-all / unconfirmed',
+        className: 'border-ochre/30 bg-ochre/10 text-ochre',
+      };
+    }
+    if (ver === 'invalid' || founder.email_deliverability_checked === 'invalid') {
+      return {
+        label: 'Invalid email',
+        className: 'border-vermilion/30 bg-vermilion/10 text-vermilion',
+      };
+    }
+    if (ver === 'risky') {
+      return {
+        label: 'Risky email',
+        className: 'border-ochre/30 bg-ochre/10 text-ochre',
+      };
+    }
+    return {
+      label: 'Founder email available',
+      className: 'border-evidence/25 bg-paper text-evidence',
+    };
+  }
+  if (founder.email_discovery_status === 'not_found') {
+    return {
+      label: 'No public email found',
+      className: 'border-rule bg-cardstock text-graphite',
+    };
+  }
+  return {
+    label: 'Not yet discovered',
+    className: 'border-rule bg-white text-graphite',
+  };
+}
+
+export function EmailActionabilityBadge({
+  founder,
+}: {
+  founder: {
+    email?: string | null;
+    email_publicly_listed?: boolean;
+    email_discovery_status?: string;
+    email_verification_status?: string;
+    email_deliverability_checked?: string;
+  };
+  labelOverride?: string;
+}) {
+  const meta = getEmailActionabilityIndicator(founder);
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 font-sans text-[11px] font-medium ${meta.className}`}
+    >
+      {meta.label}
+    </span>
+  );
+}
+
+
 export function getFounderVerificationLabel(
   status?: string,
   deliverabilityChecked?: string,
