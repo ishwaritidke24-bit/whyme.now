@@ -106,6 +106,53 @@ export function EmailReadinessBadge({ status }: { status: EmailReadinessStatus }
   );
 }
 
+export function formatDiscoveryProvider(provider?: string | null): string {
+  if (!provider) return 'Public web sources';
+  if (provider === 'apollo_api') return 'Apollo API';
+  if (provider === 'public_web_research' || provider === 'public_web_discovery') {
+    return 'Public web source';
+  }
+  return provider.replace(/_/g, ' ');
+}
+
+export function EmailDiscoveryBadge({
+  discoveryStatus,
+  email,
+  searching = false,
+}: {
+  discoveryStatus?: string;
+  email?: string | null;
+  searching?: boolean;
+}) {
+  if (searching) {
+    return (
+      <span className="inline-flex items-center rounded-full border border-vermilion/30 bg-vermilion/10 px-2.5 py-0.5 font-sans text-xs font-medium text-vermilion">
+        Searching…
+      </span>
+    );
+  }
+  const normalized = (discoveryStatus || (email ? 'found' : 'not_searched')).toLowerCase();
+  if (normalized === 'found' || Boolean(email)) {
+    return (
+      <span className="inline-flex items-center rounded-full border border-evidence/30 bg-evidence/10 px-2.5 py-0.5 font-sans text-xs font-medium text-evidence">
+        Email found
+      </span>
+    );
+  }
+  if (normalized === 'not_found') {
+    return (
+      <span className="inline-flex items-center rounded-full border border-rule bg-cardstock px-2.5 py-0.5 font-sans text-xs font-medium text-graphite">
+        No public email found
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-full border border-rule bg-white px-2.5 py-0.5 font-sans text-xs font-medium text-graphite">
+      Not searched
+    </span>
+  );
+}
+
 export function getFounderVerificationLabel(
   status?: string,
   deliverabilityChecked?: string,
@@ -113,8 +160,8 @@ export function getFounderVerificationLabel(
 ): { code: 'safe' | 'catch_all' | 'risky' | 'invalid' | 'unknown' | 'not_found'; label: string; className: string } {
   if (!email) {
     return {
-      code: 'not_found',
-      label: 'Email not found',
+      code: 'unknown',
+      label: 'Unchecked',
       className: 'border-rule bg-cardstock text-graphite',
     };
   }
@@ -165,13 +212,16 @@ export function EmailVerificationBadge({
   email?: string | null;
   score?: number | null;
 }) {
+  if (!email) {
+    return null;
+  }
   const meta = getFounderVerificationLabel(status, deliverabilityChecked, email);
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-sans text-xs font-medium ${meta.className}`}
     >
       <span>{meta.label}</span>
-      {typeof score === 'number' && meta.code !== 'not_found' && (
+      {typeof score === 'number' && (
         <span className="font-mono text-[10px] opacity-80">· {score}</span>
       )}
     </span>

@@ -14,11 +14,13 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
+  EmailDiscoveryBadge,
   EmailReadinessBadge,
   EmailVerificationBadge,
   EvidenceClassificationPill,
   LoadingSkeleton,
   ResearchStatusBadge,
+  formatDiscoveryProvider,
 } from '../../components/EditorialBadges';
 import { useWorkspace } from '../../hooks/useWorkspace';
 import type {
@@ -45,7 +47,7 @@ export function LetterRoomPage() {
   const { id } = useParams<{ id: string }>();
   const letterId = Number(id);
   const navigate = useNavigate();
-  const { activeCandidate, matches, syntheticDemoOnly } = useWorkspace();
+  const { activeCandidate, matches, syntheticDemoOnly, updateFounderInMatches } = useWorkspace();
 
   const [letter, setLetter] = useState<OutreachLetter | null>(null);
   const [thesis, setThesis] = useState<ContactThesis | null>(null);
@@ -62,6 +64,7 @@ export function LetterRoomPage() {
   const [body, setBody] = useState('');
   const [channel, setChannel] = useState('email');
   const [saving, setSaving] = useState(false);
+  const [discoveringFounder, setDiscoveringFounder] = useState(false);
   const [verifyingFounder, setVerifyingFounder] = useState(false);
 
   const [bindSentenceIdx, setBindSentenceIdx] = useState(0);
@@ -209,27 +212,56 @@ export function LetterRoomPage() {
     }
   };
 
+  const handleDiscoverFounderEmail = async () => {
+    if (!thesis) return;
+    setDiscoveringFounder(true);
+    setError(null);
+    try {
+      const res = await api.discoverFounderEmail(thesis.founder.id);
+      const patch = {
+        email: res.email,
+        email_publicly_listed: res.email_publicly_listed,
+        email_source_url: res.email_source_url,
+        email_discovery_status: res.email_discovery_status,
+        email_discovery_provider: res.email_discovery_provider,
+        email_discovered_at: res.discovered_at,
+        email_discovery_notes: res.email_discovery_notes,
+        email_verification_status: res.email ? 'unknown' : thesis.founder.email_verification_status,
+      };
+      setThesis((prev) =>
+        prev ? { ...prev, founder: { ...prev.founder, ...patch } } : prev,
+      );
+      updateFounderInMatches(thesis.founder.id, patch);
+      if (res.email) {
+        setRecipientEmail(res.email);
+        setStatusNotice(`Found email via ${formatDiscoveryProvider(res.email_discovery_provider)}: ${res.email}`);
+      } else {
+        setStatusNotice('No public founder email found across checked sources.');
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : 'Founder email discovery failed.');
+    } finally {
+      setDiscoveringFounder(false);
+    }
+  };
+
   const handleVerifyFounderEmail = async () => {
     if (!thesis) return;
     setVerifyingFounder(true);
     setError(null);
     try {
-      const res = await api.verifyFounderEmail(thesis.founder.id);
+      const res = await api.verifyFounderEmail(thesis.founder.id, true);
+      const patch = {
+        email_verification_status: res.email_verification_status,
+        email_verification_score: res.email_verification_score,
+        email_verification_reason: res.email_verification_reason,
+        email_deliverability_checked: res.email_deliverability_checked,
+        email_verified_at: res.checked_at,
+      };
       setThesis((prev) =>
-        prev
-          ? {
-              ...prev,
-              founder: {
-                ...prev.founder,
-                email_verification_status: res.email_verification_status,
-                email_verification_score: res.email_verification_score,
-                email_verification_reason: res.email_verification_reason,
-                email_deliverability_checked: res.email_deliverability_checked,
-                email_verified_at: res.checked_at,
-              },
-            }
-          : prev,
+        prev ? { ...prev, founder: { ...prev.founder, ...patch } } : prev,
       );
+      updateFounderInMatches(thesis.founder.id, patch);
       setStatusNotice(`Truzelo verification result: ${res.email_verification_status}.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : 'Truzelo verification check failed.');
@@ -464,10 +496,19 @@ export function LetterRoomPage() {
                   type="email"
                   value={recipientEmail}
                   onChange={(e) => setRecipientEmail(e.target.value)}
-                  placeholder="Email not found (enter manually or use LinkedIn/Careers)"
+                  placeholder={
+                    thesis.founder.email_discovery_status === 'not_found'
+                      ? 'No public email found (enter manually or use LinkedIn/Careers)'
+                      : 'Not searched yet — click Find Email or enter manually'
+                  }
                   className="min-w-[180px] flex-1 bg-transparent text-sm font-medium text-ink focus:outline-none"
                 />
                 <div className="flex flex-wrap items-center gap-2">
+                  <EmailDiscoveryBadge
+                    discoveryStatus={thesis.founder.email_discovery_status}
+                    email={thesis.founder.email_publicly_listed ? thesis.founder.email : null}
+                    searching={discoveringFounder}
+                  />
                   <EmailVerificationBadge
                     email={thesis.founder.email_publicly_listed ? thesis.founder.email : null}
                     status={thesis.founder.email_verification_status}
@@ -481,22 +522,34 @@ export function LetterRoomPage() {
                       rel="noreferrer"
                       className="text-xs font-semibold text-vermilion hover:underline"
                     >
-                      Source
+                      {formatDiscoveryProvider(thesis.founder.email_discovery_provider)}
                     </a>
                   )}
-                  {thesis.founder.email_publicly_listed &&
-                    thesis.founder.email &&
-                    !syntheticDemoOnly && (
+                  {!syntheticDemoOnly && (
+                    <>
                       <button
                         type="button"
-                        disabled={verifyingFounder}
+                        disabled={discoveringFounder}
+                        onClick={() => void handleDiscoverFounderEmail()}
+                        className="rounded-md border border-rule bg-white px-2 py-0.5 text-[11px] font-semibold text-ink hover:border-vermilion hover:text-vermilion disabled:opacity-50"
+                      >
+                        {discoveringFounder ? 'Searching…' : 'Find Email'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={
+                          verifyingFounder ||
+                          !thesis.founder.email_publicly_listed ||
+                          !thesis.founder.email
+                        }
                         onClick={() => void handleVerifyFounderEmail()}
-                        className="inline-flex items-center gap-1 rounded-md border border-rule bg-white px-2 py-0.5 text-[11px] font-semibold text-ink hover:border-vermilion hover:text-vermilion disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded-md border border-rule bg-white px-2 py-0.5 text-[11px] font-semibold text-ink hover:border-vermilion hover:text-vermilion disabled:opacity-45"
                       >
                         <RefreshCw className={`h-2.5 w-2.5 ${verifyingFounder ? 'animate-spin' : ''}`} />
-                        {verifyingFounder ? 'Checking…' : 'Verify'}
+                        {verifyingFounder ? 'Checking…' : 'Check Email'}
                       </button>
-                    )}
+                    </>
+                  )}
                 </div>
               </div>
 

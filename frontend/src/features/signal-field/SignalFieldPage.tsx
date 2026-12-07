@@ -13,6 +13,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
+  EmailDiscoveryBadge,
   EmailVerificationBadge,
   LoadingSkeleton,
   ResearchStatusBadge,
@@ -572,6 +573,14 @@ export function SignalFieldPage() {
                   </div>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
                     <ResearchStatusBadge status={primaryPreview.research_status} />
+                    <EmailDiscoveryBadge
+                      discoveryStatus={primaryPreview.founder.email_discovery_status}
+                      email={
+                        primaryPreview.founder.email_publicly_listed
+                          ? primaryPreview.founder.email
+                          : null
+                      }
+                    />
                     <EmailVerificationBadge
                       email={primaryPreview.founder.email}
                       status={primaryPreview.founder.email_verification_status}

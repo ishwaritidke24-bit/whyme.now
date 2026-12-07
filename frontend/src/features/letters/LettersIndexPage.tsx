@@ -3,6 +3,7 @@ import { ArrowRight, FileEdit, Trash2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
+  EmailDiscoveryBadge,
   EmailReadinessBadge,
   EmailVerificationBadge,
   LoadingSkeleton,
@@ -198,16 +199,28 @@ export function LettersIndexPage() {
                       </span>
                       <EmailReadinessBadge status={letter.email_readiness_status} />
                       {match && (
-                        <EmailVerificationBadge
-                          email={toAddr}
-                          status={match.founder.email_verification_status}
-                          deliverabilityChecked={match.founder.email_deliverability_checked}
-                        />
+                        <>
+                          <EmailDiscoveryBadge
+                            discoveryStatus={match.founder.email_discovery_status}
+                            email={toAddr}
+                          />
+                          <EmailVerificationBadge
+                            email={toAddr}
+                            status={match.founder.email_verification_status}
+                            deliverabilityChecked={match.founder.email_deliverability_checked}
+                          />
+                        </>
                       )}
                     </div>
                     <p className="truncate text-sm font-medium text-ink/90">{letter.subject}</p>
                     <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-graphite">
-                      <span>To: {toAddr ?? 'Email not found'}</span>
+                      <span>
+                        To:{' '}
+                        {toAddr ??
+                          (match?.founder.email_discovery_status === 'not_found'
+                            ? 'No public email found'
+                            : 'Not searched')}
+                      </span>
                       {letter.updated_at && <span>Updated {formatUpdatedLabel(letter.updated_at)}</span>}
                     </div>
                   </Link>
@@ -306,6 +319,10 @@ export function LettersIndexPage() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2.5">
+                  <EmailDiscoveryBadge
+                    discoveryStatus={m.founder.email_discovery_status}
+                    email={m.founder.email_publicly_listed ? m.founder.email : null}
+                  />
                   <EmailVerificationBadge
                     email={m.founder.email_publicly_listed ? m.founder.email : null}
                     status={m.founder.email_verification_status}

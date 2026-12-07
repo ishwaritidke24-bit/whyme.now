@@ -10,6 +10,7 @@ import type {
   EmailReadiness,
   EvidenceTable,
   FounderDetail,
+  FounderEmailDiscoveryResponse,
   FounderEmailVerificationResponse,
   LetterExportResponse,
   OutreachLetter,
@@ -206,10 +207,15 @@ export const api = {
   listStartups: () => request<StartupDetail[]>('/api/startups'),
   getStartup: (startupId: number) => request<StartupDetail>(`/api/startups/${startupId}`),
   getFounder: (founderId: number) => request<FounderDetail>(`/api/founders/${founderId}`),
-  verifyFounderEmail: (founderId: number) =>
-    request<FounderEmailVerificationResponse>(`/api/founders/${founderId}/verify-email`, {
+  discoverFounderEmail: (founderId: number) =>
+    request<FounderEmailDiscoveryResponse>(`/api/founders/${founderId}/discover-email`, {
       method: 'POST',
     }),
+  verifyFounderEmail: (founderId: number, force = false) =>
+    request<FounderEmailVerificationResponse>(
+      `/api/founders/${founderId}/verify-email${force ? '?force=true' : ''}`,
+      { method: 'POST' },
+    ),
 
   calculateMatches: (candidateId: number, referenceDate?: string) =>
     request<RankedFounderMatch[]>(`/api/candidates/${candidateId}/matches/calculate`, {

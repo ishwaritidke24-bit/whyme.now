@@ -441,6 +441,19 @@ function installMockFetch(overrides?: {
           score_breakdown: MOCK_THESIS_101.score_breakdown,
         });
       }
+      if (url.endsWith('/api/founders/1/discover-email') && method === 'POST') {
+        return ok({
+          founder_id: 1,
+          email: null,
+          email_publicly_listed: false,
+          email_source_url: null,
+          email_discovery_status: 'not_found',
+          email_discovery_provider: 'public_web_discovery',
+          email_discovery_notes: 'Checked 2 public source(s): no personal founder email published.',
+          checked_urls: ['https://www.sarvam.ai/about-us'],
+          discovered_at: '2026-12-07T13:00:00Z',
+        });
+      }
       if (url.endsWith('/api/candidates/1/letters/batch') && method === 'POST') {
         return ok([
           { ...currentLetter, id: 1, thesis_id: 101, subject: 'Latest Sarvam Draft', updated_at: '2026-12-07T12:00:00Z' },
@@ -711,10 +724,15 @@ describe('WHYME.NOW Editorial Frontend', () => {
       expect(screen.getByRole('heading', { name: /Introduction to Dr\. Vivek Raghavan/i })).toBeInTheDocument();
     });
 
-    // Proper email composer header fields (From, To with Email not found badge, Subject)
+    // Proper email composer header fields (From, To with Not searched badge, Find/Check Email buttons)
     expect(screen.getByLabelText(/^From$/i)).toHaveValue('aarav.fixture@example.invalid');
     expect(screen.getByLabelText(/^To$/i)).toBeInTheDocument();
-    expect(screen.getByText('Email not found')).toBeInTheDocument();
+    expect(screen.getByText('Not searched')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Check Email/i })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: /Find Email/i }));
+    await waitFor(() => {
+      expect(screen.getByText('No public email found')).toBeInTheDocument();
+    });
 
     const bodyArea = screen.getByDisplayValue(/420ms to 180ms/i);
     await user.clear(bodyArea);

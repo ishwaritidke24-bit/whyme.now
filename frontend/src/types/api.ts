@@ -144,6 +144,10 @@ export interface FounderSummary {
   email: string | null;
   email_publicly_listed: boolean;
   email_source_url: string | null;
+  email_discovery_status?: string;
+  email_discovery_provider?: string | null;
+  email_discovered_at?: string | null;
+  email_discovery_notes?: string | null;
   email_deliverability_checked: string;
   email_verification_status?: string;
   email_verification_score?: number | null;
@@ -313,6 +317,18 @@ export interface OutreachLetter {
   human_reviewed_at: string | null;
   email_readiness_status: EmailReadinessStatus;
   updated_at: string;
+}
+
+export interface FounderEmailDiscoveryResponse {
+  founder_id: number;
+  email: string | null;
+  email_publicly_listed: boolean;
+  email_source_url: string | null;
+  email_discovery_status: string;
+  email_discovery_provider: string | null;
+  email_discovery_notes: string | null;
+  checked_urls: string[];
+  discovered_at: string;
 }
 
 export interface FounderEmailVerificationResponse {

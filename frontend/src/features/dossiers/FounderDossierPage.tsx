@@ -11,11 +11,13 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
+  EmailDiscoveryBadge,
   EmailVerificationBadge,
   FounderInitialsMonogram,
   LoadingSkeleton,
   ResearchStatusBadge,
   WarningChip,
+  formatDiscoveryProvider,
 } from '../../components/EditorialBadges';
 import { useWorkspace } from '../../hooks/useWorkspace';
 import type { ContactThesis, FounderDetail, ScoreBreakdown } from '../../types/api';
@@ -25,7 +27,8 @@ export function FounderDossierPage() {
   const { id } = useParams<{ id: string }>();
   const founderId = Number(id);
   const navigate = useNavigate();
-  const { activeCandidate, activeCandidateId, matches, syntheticDemoOnly } = useWorkspace();
+  const { activeCandidate, activeCandidateId, matches, syntheticDemoOnly, updateFounderInMatches } =
+    useWorkspace();
 
   const [founder, setFounder] = useState<FounderDetail | null>(null);
   const [thesis, setThesis] = useState<ContactThesis | null>(null);
@@ -35,6 +38,7 @@ export function FounderDossierPage() {
   const [error, setError] = useState<string | null>(null);
   const [regenerating, setRegenerating] = useState(false);
   const [creatingLetter, setCreatingLetter] = useState(false);
+  const [discoveringEmail, setDiscoveringEmail] = useState(false);
   const [verifyingEmail, setVerifyingEmail] = useState(false);
 
   const loadDossier = useCallback(async () => {
@@ -112,24 +116,46 @@ export function FounderDossierPage() {
     }
   };
 
+  const handleDiscoverFounderEmail = async () => {
+    if (!founder) return;
+    setDiscoveringEmail(true);
+    setError(null);
+    try {
+      const res = await api.discoverFounderEmail(founder.id);
+      const patch = {
+        email: res.email,
+        email_publicly_listed: res.email_publicly_listed,
+        email_source_url: res.email_source_url,
+        email_discovery_status: res.email_discovery_status,
+        email_discovery_provider: res.email_discovery_provider,
+        email_discovered_at: res.discovered_at,
+        email_discovery_notes: res.email_discovery_notes,
+        email_verification_status: res.email ? 'unknown' : founder.email_verification_status,
+      };
+      setFounder((prev) => (prev ? { ...prev, ...patch } : prev));
+      updateFounderInMatches(founder.id, patch);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : 'Founder email discovery failed.');
+    } finally {
+      setDiscoveringEmail(false);
+    }
+  };
+
   const handleVerifyFounderEmail = async () => {
     if (!founder) return;
     setVerifyingEmail(true);
     setError(null);
     try {
-      const res = await api.verifyFounderEmail(founder.id);
-      setFounder((prev) =>
-        prev
-          ? {
-              ...prev,
-              email_verification_status: res.email_verification_status,
-              email_verification_score: res.email_verification_score,
-              email_verification_reason: res.email_verification_reason,
-              email_deliverability_checked: res.email_deliverability_checked,
-              email_verified_at: res.checked_at,
-            }
-          : prev,
-      );
+      const res = await api.verifyFounderEmail(founder.id, true);
+      const patch = {
+        email_verification_status: res.email_verification_status,
+        email_verification_score: res.email_verification_score,
+        email_verification_reason: res.email_verification_reason,
+        email_deliverability_checked: res.email_deliverability_checked,
+        email_verified_at: res.checked_at,
+      };
+      setFounder((prev) => (prev ? { ...prev, ...patch } : prev));
+      updateFounderInMatches(founder.id, patch);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : 'Truzelo email check failed.');
     } finally {
@@ -256,39 +282,61 @@ export function FounderDossierPage() {
             </div>
 
             <div className="mt-6 rounded-2xl border border-rule bg-paper/75 p-4 text-sm">
-              <div className="flex items-center gap-2 font-semibold text-ink">
-                <Mail className="h-4 w-4 text-vermilion" />
-                How to reach them
-              </div>
-              {founder.email && founder.email_publicly_listed ? (
-                <div className="mt-2 space-y-2 text-ink">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-medium text-ink">{founder.email}</span>
-                      <EmailVerificationBadge
-                        email={founder.email}
-                        status={founder.email_verification_status}
-                        deliverabilityChecked={founder.email_deliverability_checked}
-                        score={founder.email_verification_score}
-                      />
-                    </div>
-                    {!syntheticDemoOnly && (
-                      <button
-                        type="button"
-                        disabled={verifyingEmail}
-                        onClick={() => void handleVerifyFounderEmail()}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rule bg-white px-2.5 py-1 text-xs font-semibold text-ink hover:border-vermilion hover:text-vermilion disabled:opacity-50"
-                      >
-                        <RefreshCw className={`h-3 w-3 ${verifyingEmail ? 'animate-spin' : ''}`} />
-                        {verifyingEmail ? 'Checking…' : 'Check via Truzelo'}
-                      </button>
-                    )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+                  <Mail className="h-4 w-4 text-vermilion" />
+                  <span>Founder email discovery &amp; check</span>
+                  <EmailDiscoveryBadge
+                    discoveryStatus={founder.email_discovery_status}
+                    email={founder.email_publicly_listed ? founder.email : null}
+                    searching={discoveringEmail}
+                  />
+                </div>
+                {!syntheticDemoOnly && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={discoveringEmail}
+                      onClick={() => void handleDiscoverFounderEmail()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rule bg-white px-2.5 py-1 text-xs font-semibold text-ink hover:border-vermilion hover:text-vermilion disabled:opacity-50"
+                    >
+                      {discoveringEmail ? 'Searching…' : 'Find Email'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        verifyingEmail || !founder.email || !founder.email_publicly_listed
+                      }
+                      onClick={() => void handleVerifyFounderEmail()}
+                      title={
+                        founder.email && founder.email_publicly_listed
+                          ? 'Check this address via Truzelo'
+                          : 'Discover a public email first'
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-rule bg-white px-2.5 py-1 text-xs font-semibold text-ink hover:border-vermilion hover:text-vermilion disabled:opacity-45"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${verifyingEmail ? 'animate-spin' : ''}`} />
+                      {verifyingEmail ? 'Checking…' : 'Check Email'}
+                    </button>
                   </div>
-                  {founder.email_verification_reason && (
-                    <p className="text-xs text-graphite">{founder.email_verification_reason}</p>
-                  )}
+                )}
+              </div>
+
+              {founder.email && founder.email_publicly_listed ? (
+                <div className="mt-2.5 space-y-1.5 text-ink">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-ink">
+                      {founder.email}
+                    </span>
+                    <EmailVerificationBadge
+                      email={founder.email}
+                      status={founder.email_verification_status}
+                      deliverabilityChecked={founder.email_deliverability_checked}
+                      score={founder.email_verification_score}
+                    />
+                  </div>
                   <p className="text-xs text-graphite">
-                    Ownership verified: {founder.founder_ownership_confirmed ? 'Yes' : 'Not confirmed'}
+                    Discovery source: {formatDiscoveryProvider(founder.email_discovery_provider)}
                     {founder.email_source_url && (
                       <>
                         {' · '}
@@ -303,15 +351,24 @@ export function FounderDossierPage() {
                       </>
                     )}
                   </p>
+                  {founder.email_verification_status === 'catch_all' && (
+                    <p className="text-xs text-ochre">
+                      Catch-all domain: accepts all addresses at SMTP; this mailbox is not individually confirmed.
+                    </p>
+                  )}
+                  {founder.email_verification_reason && (
+                    <p className="text-xs text-graphite">{founder.email_verification_reason}</p>
+                  )}
                 </div>
               ) : (
                 <div className="mt-2 space-y-1">
-                  <span className="inline-block rounded-full border border-rule bg-cardstock px-2.5 py-0.5 text-xs font-medium text-graphite">
-                    Email not found
-                  </span>
+                  {founder.email_discovery_notes && (
+                    <p className="text-xs text-graphite">{founder.email_discovery_notes}</p>
+                  )}
                   <p className="text-xs text-graphite">
-                    No direct founder email is publicly listed. We never guess personal emails — use
-                    verified LinkedIn, X, GitHub, or company careers links above.
+                    No direct founder email is publicly listed. Click{' '}
+                    <strong className="text-ink">Find Email</strong> to check public sources, or
+                    use verified LinkedIn, X, GitHub, or company careers links above.
                   </p>
                 </div>
               )}

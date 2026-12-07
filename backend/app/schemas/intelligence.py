@@ -61,8 +61,12 @@ class FounderSummarySchema(BaseModel):
     email: Optional[str]
     email_publicly_listed: bool
     email_source_url: Optional[str]
+    email_discovery_status: str = "not_searched"
+    email_discovery_provider: Optional[str] = None
+    email_discovered_at: Optional[datetime] = None
+    email_discovery_notes: Optional[str] = None
     email_deliverability_checked: str
-    email_verification_status: str = "not_found"
+    email_verification_status: str = "unknown"
     email_verification_score: Optional[int] = None
     email_verification_reason: Optional[str] = None
     email_verified_at: Optional[datetime] = None
@@ -245,6 +249,18 @@ class LetterEditRequest(BaseModel):
 
 class BatchLetterCreateRequest(BaseModel):
     thesis_ids: list[int] = Field(..., min_length=1, max_length=15)
+
+
+class FounderEmailDiscoveryResponse(BaseModel):
+    founder_id: int
+    email: Optional[str]
+    email_publicly_listed: bool
+    email_source_url: Optional[str]
+    email_discovery_status: str  # not_searched | found | not_found
+    email_discovery_provider: Optional[str]
+    email_discovery_notes: Optional[str]
+    checked_urls: list[str] = Field(default_factory=list)
+    discovered_at: datetime
 
 
 class FounderEmailVerificationResponse(BaseModel):

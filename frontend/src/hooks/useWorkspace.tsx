@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import type {
   CandidateProfile,
   CandidateProfileSummary,
+  FounderSummary,
   RankedFounderMatch,
   StartupDetail,
 } from '../types/api';
@@ -22,6 +23,7 @@ interface WorkspaceContextValue {
   refreshAll: (preferredId?: number | null) => Promise<void>;
   refreshActiveCandidate: () => Promise<void>;
   recalculateMatches: (candidateId?: number, referenceDate?: string) => Promise<RankedFounderMatch[]>;
+  updateFounderInMatches: (founderId: number, patch: Partial<FounderSummary>) => void;
   loadSyntheticFixtures: () => Promise<CandidateProfile[]>;
   selectDemoFixture: (fixtureKey: 'A' | 'B' | 'C') => Promise<CandidateProfile | null>;
 }
@@ -250,6 +252,17 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [selectCandidate],
   );
 
+  const updateFounderInMatches = useCallback(
+    (founderId: number, patch: Partial<FounderSummary>) => {
+      setMatches((prev) =>
+        prev.map((m) =>
+          m.founder.id === founderId ? { ...m, founder: { ...m.founder, ...patch } } : m,
+        ),
+      );
+    },
+    [],
+  );
+
   useEffect(() => {
     void refreshAll();
     // Initial workspace hydration
@@ -273,6 +286,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         refreshAll,
         refreshActiveCandidate,
         recalculateMatches,
+        updateFounderInMatches,
         loadSyntheticFixtures,
         selectDemoFixture,
       }}

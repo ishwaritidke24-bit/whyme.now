@@ -3,9 +3,11 @@ import { ArrowRight, ExternalLink, Search, SlidersHorizontal } from 'lucide-reac
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
+  EmailDiscoveryBadge,
   EmailVerificationBadge,
   LoadingSkeleton,
   ResearchStatusBadge,
+  formatDiscoveryProvider,
 } from '../../components/EditorialBadges';
 import { useWorkspace } from '../../hooks/useWorkspace';
 import type { RankedFounderMatch } from '../../types/api';
@@ -22,7 +24,14 @@ function shortMatchReason(match: RankedFounderMatch): string {
 }
 
 export function FounderMatchesPage() {
-  const { activeCandidate, matches, loadingMatches, loadingProfile } = useWorkspace();
+  const {
+    activeCandidate,
+    matches,
+    loadingMatches,
+    loadingProfile,
+    syntheticDemoOnly,
+    updateFounderInMatches,
+  } = useWorkspace();
   const navigate = useNavigate();
 
   const [search, setSearch] = useState('');
@@ -35,6 +44,8 @@ export function FounderMatchesPage() {
   const [selectedThesisIds, setSelectedThesisIds] = useState<number[]>([]);
   const [batchGenerating, setBatchGenerating] = useState(false);
   const [draftingThesisId, setDraftingThesisId] = useState<number | null>(null);
+  const [discoveringFounderId, setDiscoveringFounderId] = useState<number | null>(null);
+  const [verifyingFounderId, setVerifyingFounderId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const sectors = useMemo(
@@ -102,6 +113,47 @@ export function FounderMatchesPage() {
       setActionError(err instanceof ApiError ? err.detail : 'Could not generate selected drafts.');
     } finally {
       setBatchGenerating(false);
+    }
+  };
+
+  const handleFindFounderEmail = async (founderId: number) => {
+    setActionError(null);
+    setDiscoveringFounderId(founderId);
+    try {
+      const res = await api.discoverFounderEmail(founderId);
+      updateFounderInMatches(founderId, {
+        email: res.email,
+        email_publicly_listed: res.email_publicly_listed,
+        email_source_url: res.email_source_url,
+        email_discovery_status: res.email_discovery_status,
+        email_discovery_provider: res.email_discovery_provider,
+        email_discovered_at: res.discovered_at,
+        email_discovery_notes: res.email_discovery_notes,
+        email_verification_status: res.email ? 'unknown' : undefined,
+      });
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.detail : 'Founder email discovery failed.');
+    } finally {
+      setDiscoveringFounderId(null);
+    }
+  };
+
+  const handleCheckFounderEmail = async (founderId: number) => {
+    setActionError(null);
+    setVerifyingFounderId(founderId);
+    try {
+      const res = await api.verifyFounderEmail(founderId, true);
+      updateFounderInMatches(founderId, {
+        email_verification_status: res.email_verification_status,
+        email_verification_score: res.email_verification_score,
+        email_verification_reason: res.email_verification_reason,
+        email_deliverability_checked: res.email_deliverability_checked,
+        email_verified_at: res.checked_at,
+      });
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.detail : 'Truzelo email verification failed.');
+    } finally {
+      setVerifyingFounderId(null);
     }
   };
 
@@ -288,11 +340,42 @@ export function FounderMatchesPage() {
                   {m.founder.role} · <strong className="font-medium text-ink">{m.startup.name}</strong>
                 </span>
                 <ResearchStatusBadge status={m.research_status} />
+                <EmailDiscoveryBadge
+                  discoveryStatus={m.founder.email_discovery_status}
+                  email={m.founder.email_publicly_listed ? m.founder.email : null}
+                  searching={discoveringFounderId === m.founder.id}
+                />
                 <EmailVerificationBadge
                   email={m.founder.email_publicly_listed ? m.founder.email : null}
                   status={m.founder.email_verification_status}
                   deliverabilityChecked={m.founder.email_deliverability_checked}
+                  score={m.founder.email_verification_score}
                 />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs text-graphite">
+                {m.founder.email && m.founder.email_publicly_listed ? (
+                  <>
+                    <span className="font-mono font-medium text-ink">{m.founder.email}</span>
+                    <span>· {formatDiscoveryProvider(m.founder.email_discovery_provider)}</span>
+                    {m.founder.email_source_url && (
+                      <a
+                        href={m.founder.email_source_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-vermilion hover:underline"
+                      >
+                        Source
+                      </a>
+                    )}
+                  </>
+                ) : (
+                  <span>
+                    {m.founder.email_discovery_status === 'not_found'
+                      ? 'No public email found on checked sources'
+                      : 'Email not searched yet'}
+                  </span>
+                )}
               </div>
 
               <p className="text-sm leading-relaxed text-ink/90">
@@ -371,7 +454,36 @@ export function FounderMatchesPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {!syntheticDemoOnly && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={discoveringFounderId === m.founder.id}
+                      onClick={() => void handleFindFounderEmail(m.founder.id)}
+                      className="rounded-lg border border-rule bg-white px-2.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-vermilion hover:text-vermilion disabled:opacity-50"
+                    >
+                      {discoveringFounderId === m.founder.id ? 'Searching…' : 'Find Email'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        verifyingFounderId === m.founder.id ||
+                        !m.founder.email ||
+                        !m.founder.email_publicly_listed
+                      }
+                      onClick={() => void handleCheckFounderEmail(m.founder.id)}
+                      title={
+                        m.founder.email && m.founder.email_publicly_listed
+                          ? 'Verify discovered email via Truzelo'
+                          : 'Find email first'
+                      }
+                      className="rounded-lg border border-rule bg-white px-2.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-vermilion hover:text-vermilion disabled:opacity-45"
+                    >
+                      {verifyingFounderId === m.founder.id ? 'Checking…' : 'Check Email'}
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   disabled={draftingThesisId === m.thesis_id}

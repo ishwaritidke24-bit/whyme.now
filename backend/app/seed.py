@@ -94,6 +94,8 @@ def seed_curated_database(db: Session, seed_path: Path | str | None = None) -> d
                     email=f_rec.email,
                     email_publicly_listed=f_rec.email_publicly_listed,
                     email_source_url=f_rec.email_source_url,
+                    email_discovery_status="found" if (f_rec.email and f_rec.email_publicly_listed) else "not_searched",
+                    email_discovery_provider="public_web_research" if (f_rec.email and f_rec.email_publicly_listed) else None,
                     email_deliverability_checked=f_rec.email_deliverability_checked,
                     email_verification_status=map_deliverability_to_verification_status(
                         f_rec.email,
@@ -115,15 +117,26 @@ def seed_curated_database(db: Session, seed_path: Path | str | None = None) -> d
                 founder.captured_at = f_rec.captured_at
                 founder.evidence_status = f_rec.evidence_status
                 founder.review_status = f_rec.review_status
-                founder.email = f_rec.email
-                founder.email_publicly_listed = f_rec.email_publicly_listed
-                founder.email_source_url = f_rec.email_source_url
-                founder.email_deliverability_checked = f_rec.email_deliverability_checked
-                if founder.email_verified_at is None:
-                    founder.email_verification_status = map_deliverability_to_verification_status(
-                        f_rec.email,
-                        f_rec.email_deliverability_checked,
-                    )
+                if f_rec.email and f_rec.email_publicly_listed:
+                    founder.email = f_rec.email
+                    founder.email_publicly_listed = f_rec.email_publicly_listed
+                    founder.email_source_url = f_rec.email_source_url
+                    founder.email_discovery_status = "found"
+                    if not founder.email_discovery_provider:
+                        founder.email_discovery_provider = "public_web_research"
+                    founder.email_deliverability_checked = f_rec.email_deliverability_checked
+                    if founder.email_verified_at is None:
+                        founder.email_verification_status = map_deliverability_to_verification_status(
+                            f_rec.email,
+                            f_rec.email_deliverability_checked,
+                        )
+                elif founder.email_discovered_at is None:
+                    founder.email = None
+                    founder.email_publicly_listed = False
+                    founder.email_source_url = None
+                    founder.email_discovery_status = "not_searched"
+                    founder.email_deliverability_checked = "none"
+                    founder.email_verification_status = "unknown"
                 founder.founder_ownership_confirmed = f_rec.founder_ownership_confirmed
                 founder.linkedin_url = f_rec.linkedin_url
                 founder.x_url = f_rec.x_url

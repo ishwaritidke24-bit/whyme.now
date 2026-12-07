@@ -871,7 +871,7 @@ def test_batch_multi_company_outreach_and_truzelo_verification(m3_env, monkeypat
     monkeypatch.setattr(settings, "truzelo_api_key", "test_secret_key")
     err_resp = client.post(f"/api/founders/{no_email_id}/verify-email")
     assert err_resp.status_code == 400
-    assert "email not found" in err_resp.json()["detail"].lower()
+    assert "no discovered founder email" in err_resp.json()["detail"].lower()
 
     # Endpoint persists Truzelo result cleanly when mocked
     def _mock_truzelo_call(email: str):
@@ -882,3 +882,45 @@ def test_batch_multi_company_outreach_and_truzelo_verification(m3_env, monkeypat
     assert ok_verify.status_code == 200
     assert ok_verify.json()["email_verification_status"] == "safe"
     assert ok_verify.json()["email_verification_score"] == 99
+
+
+def test_public_source_email_discovery_rules_and_endpoint(m3_env, monkeypatch) -> None:
+    import httpx
+    from app.config import settings
+    from app.models import Founder, Startup
+
+    client, _app, SessionTesting, _fixture_ids = m3_env
+    with SessionTesting() as db:
+        from sqlalchemy import select
+        sarvam_founder = db.scalar(select(Founder).where(Founder.email.is_(None)))
+        assert sarvam_founder is not None
+        assert sarvam_founder.email_discovery_status == "not_searched"
+        f_id = sarvam_founder.id
+        f_name = sarvam_founder.full_name
+        first_token = f_name.replace("Dr.", "").strip().split()[0].lower()
+
+    # Mock HTTP transport so unit test verifies filtering (generic addresses ignored, founder match accepted)
+    def _fake_public_web(request: httpx.Request) -> httpx.Response:
+        if "about-us" in str(request.url):
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/html"},
+                text=f"<html>Contact support@examplecompany.in or {first_token}@sarvam.ai</html>",
+            )
+        return httpx.Response(404)
+
+    monkeypatch.setattr(settings, "apollo_api_key", None)
+    original_client_cls = httpx.Client
+
+    def _patched_discovery(founder: Founder, startup: Startup, **kwargs):
+        from app.services.email_discovery import discover_founder_public_email as _real_fn
+        with original_client_cls(transport=httpx.MockTransport(_fake_public_web)) as mock_http:
+            return _real_fn(founder, startup, http_client=mock_http)
+
+    monkeypatch.setattr("app.api.intelligence.discover_founder_public_email", _patched_discovery)
+    disc = client.post(f"/api/founders/{f_id}/discover-email")
+    assert disc.status_code == 200
+    body = disc.json()
+    assert body["email_discovery_status"] == "found"
+    assert body["email"] == f"{first_token}@sarvam.ai"
+    assert body["email_discovery_provider"] == "public_web_discovery"

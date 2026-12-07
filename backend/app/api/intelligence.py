@@ -26,6 +26,7 @@ from app.schemas.intelligence import (
     ContactThesisResponse,
     EmailReadinessResponse,
     FounderDetailResponse,
+    FounderEmailDiscoveryResponse,
     FounderEmailVerificationResponse,
     HumanReviewRequest,
     LetterEditRequest,
@@ -51,6 +52,7 @@ from app.services.three_why_engine import (
     calculate_founder_matches_for_candidate,
     regenerate_single_thesis,
 )
+from app.services.email_discovery import discover_founder_public_email
 from app.services.truzelo_client import (
     TruzeloApiError,
     TruzeloConfigurationError,
@@ -202,6 +204,10 @@ def get_founder_profile(founder_id: int, db: Session = Depends(get_db)) -> Found
         email=founder.email,
         email_publicly_listed=founder.email_publicly_listed,
         email_source_url=founder.email_source_url,
+        email_discovery_status=founder.email_discovery_status,
+        email_discovery_provider=founder.email_discovery_provider,
+        email_discovered_at=founder.email_discovered_at,
+        email_discovery_notes=founder.email_discovery_notes,
         email_deliverability_checked=founder.email_deliverability_checked,
         email_verification_status=founder.email_verification_status,
         email_verification_score=founder.email_verification_score,
@@ -216,9 +222,79 @@ def get_founder_profile(founder_id: int, db: Session = Depends(get_db)) -> Found
     )
 
 
+@router.post("/founders/{founder_id}/discover-email", response_model=FounderEmailDiscoveryResponse)
+def discover_founder_email_route(
+    founder_id: int,
+    db: Session = Depends(get_db),
+) -> FounderEmailDiscoveryResponse:
+    """
+    Search credible public sources (and optional Apollo API when APOLLO_API_KEY is configured)
+    for a published professional email for this founder. Never guesses patterns.
+    """
+    if settings.synthetic_demo_only:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Live external discovery calls are disabled in public synthetic-only demo mode.",
+        )
+
+    founder = db.scalar(
+        select(Founder).options(selectinload(Founder.startup)).where(Founder.id == founder_id)
+    )
+    if founder is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Founder not found.")
+
+    # Reuse already discovered public email instead of repeating paid/rate-limited lookups
+    if founder.email and founder.email_publicly_listed and founder.email_discovery_status == "found":
+        return FounderEmailDiscoveryResponse(
+            founder_id=founder.id,
+            email=founder.email,
+            email_publicly_listed=founder.email_publicly_listed,
+            email_source_url=founder.email_source_url,
+            email_discovery_status="found",
+            email_discovery_provider=founder.email_discovery_provider or "public_web_research",
+            email_discovery_notes=founder.email_discovery_notes or "Using already-sourced public email.",
+            checked_urls=[founder.email_source_url] if founder.email_source_url else [],
+            discovered_at=founder.email_discovered_at or datetime.now(timezone.utc),
+        )
+
+    res = discover_founder_public_email(founder, founder.startup)
+    founder.email_discovered_at = res.checked_at
+    founder.email_discovery_provider = res.provider
+    founder.email_discovery_notes = res.notes
+    if res.found and res.email:
+        founder.email = res.email
+        founder.email_publicly_listed = True
+        founder.email_source_url = res.source_url
+        founder.email_discovery_status = "found"
+        founder.email_verification_status = "unknown"
+        founder.email_deliverability_checked = "none"
+    else:
+        founder.email = None
+        founder.email_publicly_listed = False
+        founder.email_source_url = None
+        founder.email_discovery_status = "not_found"
+        founder.email_verification_status = "unknown"
+        founder.email_deliverability_checked = "none"
+
+    db.commit()
+    db.refresh(founder)
+    return FounderEmailDiscoveryResponse(
+        founder_id=founder.id,
+        email=founder.email,
+        email_publicly_listed=founder.email_publicly_listed,
+        email_source_url=founder.email_source_url,
+        email_discovery_status=founder.email_discovery_status,
+        email_discovery_provider=founder.email_discovery_provider,
+        email_discovery_notes=founder.email_discovery_notes,
+        checked_urls=res.checked_urls,
+        discovered_at=res.checked_at,
+    )
+
+
 @router.post("/founders/{founder_id}/verify-email", response_model=FounderEmailVerificationResponse)
 def verify_founder_public_email(
     founder_id: int,
+    force: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> FounderEmailVerificationResponse:
     """
@@ -237,7 +313,19 @@ def verify_founder_public_email(
     if not founder.email or not founder.email_publicly_listed or not founder.email_source_url:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email not found in verified public sources; guessed addresses cannot be verified.",
+            detail="No discovered founder email to verify. Run Find Email first.",
+        )
+
+    if founder.email_verified_at is not None and not force:
+        return FounderEmailVerificationResponse(
+            founder_id=founder.id,
+            email=founder.email,
+            email_source_url=founder.email_source_url,
+            email_verification_status=founder.email_verification_status,
+            email_verification_score=founder.email_verification_score,
+            email_verification_reason=founder.email_verification_reason,
+            email_deliverability_checked=founder.email_deliverability_checked,
+            checked_at=founder.email_verified_at,
         )
 
     try:
