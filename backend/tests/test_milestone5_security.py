@@ -140,3 +140,35 @@ def test_cors_settings_parser_and_middleware(monkeypatch):
             },
         )
         assert denied_preflight.headers.get("access-control-allow-origin") is None
+
+
+def test_production_frontend_preflights_for_api_routes():
+    app = create_app()
+    preflights = [
+        ("/api/health", "GET"),
+        ("/api/startups", "GET"),
+        ("/api/candidates", "GET"),
+        ("/api/candidates/upload-cv", "POST"),
+    ]
+
+    with TestClient(app) as client:
+        for path, method in preflights:
+            response = client.options(
+                path,
+                headers={
+                    "Origin": "https://whyme-now-web.vercel.app",
+                    "Access-Control-Request-Method": method,
+                    "Access-Control-Request-Headers": "authorization,content-type",
+                },
+            )
+
+            assert response.status_code == 200
+            assert response.headers["access-control-allow-origin"] == "https://whyme-now-web.vercel.app"
+            allowed_methods = response.headers["access-control-allow-methods"]
+            assert {"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}.issubset(
+                {item.strip() for item in allowed_methods.split(",")}
+            )
+            allowed_headers = response.headers["access-control-allow-headers"].lower()
+            assert "authorization" in allowed_headers
+            assert "content-type" in allowed_headers
+            assert response.headers.get("access-control-allow-credentials") is None

@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from typing import Optional
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +12,11 @@ PROJECT_ROOT = BACKEND_DIR.parent
 DEFAULT_SQLITE_PATH = BACKEND_DIR / "whyme.db"
 DEFAULT_SEED_PATH = PROJECT_ROOT / "data" / "indian_startups_seed.json"
 DEFAULT_CV_UPLOAD_DIR = BACKEND_DIR / "uploads" / "private_cvs"
+REQUIRED_CORS_ORIGINS = (
+    "https://whyme-now-web.vercel.app",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+)
 
 
 class Settings(BaseSettings):
@@ -39,7 +44,7 @@ class Settings(BaseSettings):
     # When synthetic_demo_only=True, personal CV uploads, destructive reset/delete endpoints,
     # non-synthetic candidate profiles, and outbound SMTP test sends are disabled.
     synthetic_demo_only: bool = False
-    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    cors_origins: list[str] = list(REQUIRED_CORS_ORIGINS)
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -55,6 +60,11 @@ class Settings(BaseSettings):
         if isinstance(value, list):
             return [str(x).strip() for x in value if str(x).strip()]
         return ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    @model_validator(mode="after")
+    def _include_required_cors_origins(self) -> "Settings":
+        self.cors_origins = list(dict.fromkeys([*self.cors_origins, *REQUIRED_CORS_ORIGINS]))
+        return self
 
     # Candidate test-email OTP security controls
     otp_expiry_seconds: int = 900  # 15 minutes

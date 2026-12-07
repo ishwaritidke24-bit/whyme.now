@@ -68,7 +68,7 @@ Open `http://127.0.0.1:5173` in your browser. Vite proxies `/api/*` to FastAPI a
 
 Defaults in `.env.example` run locally on SQLite with zero external API keys. Never commit `.env` or `backend/.env`.
 
-- **Core defaults:** `FIXED_REFERENCE_DATE=2026-12-05`, `SYNTHETIC_DEMO_ONLY=false` (`true` locks down unauthenticated public instances), `CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173`, `DATABASE_URL` (optional; defaults to `backend/whyme.db`).
+- **Core defaults:** `FIXED_REFERENCE_DATE=2026-12-05`, `SYNTHETIC_DEMO_ONLY=false` (`true` locks down unauthenticated public instances), `CORS_ORIGINS=https://whyme-now-web.vercel.app,http://localhost:5173,http://127.0.0.1:5173`, `DATABASE_URL` (optional; defaults to `backend/whyme.db`). The production frontend and localhost origins remain allowed even when `CORS_ORIGINS` is overridden.
 - **Optional:** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` (candidate-only test inbox preview) and `TRUZELO_API_KEY` (used only by standalone verification scripts).
 
 ## Tests
