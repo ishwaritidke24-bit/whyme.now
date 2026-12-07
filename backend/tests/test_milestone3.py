@@ -770,3 +770,115 @@ def test_list_and_delete_candidate_letters(m3_env) -> None:
     remaining_ids = [r["id"] for r in client.get(f"/api/candidates/{cand_a_id}/letters").json()]
     assert newer["id"] in remaining_ids
     assert older["id"] not in remaining_ids
+
+
+def test_dynamic_differentiation_across_two_distinct_profiles(m3_env) -> None:
+    """Two candidates with genuinely different resumes/skills must receive meaningfully different rankings and drafts."""
+    client, _app, _SessionTesting, fixture_ids = m3_env
+    ai_cand_id, ts_cand_id = fixture_ids[0], fixture_ids[1]
+
+    ai_matches = client.post(
+        f"/api/candidates/{ai_cand_id}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    ).json()
+    ts_matches = client.post(
+        f"/api/candidates/{ts_cand_id}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    ).json()
+
+    ai_top_slugs = [m["startup"]["slug"] for m in ai_matches[:5]]
+    ts_top_slugs = [m["startup"]["slug"] for m in ts_matches[:5]]
+    assert ai_top_slugs != ts_top_slugs
+
+    ai_sarvam = next(m for m in ai_matches if m["startup"]["slug"] == "sarvam-ai")
+    ts_sarvam = next(m for m in ts_matches if m["startup"]["slug"] == "sarvam-ai")
+    assert ai_sarvam["overall_rank_score"] > ts_sarvam["overall_rank_score"]
+
+    ai_hopp = next(m for m in ai_matches if m["startup"]["slug"] == "hoppscotch")
+    ts_hopp = next(m for m in ts_matches if m["startup"]["slug"] == "hoppscotch")
+    assert ts_hopp["overall_rank_score"] > ai_hopp["overall_rank_score"]
+
+
+def test_batch_multi_company_outreach_and_truzelo_verification(m3_env, monkeypatch) -> None:
+    import httpx
+    from app.config import settings
+    from app.services.truzelo_client import verify_email_with_truzelo
+
+    client, _app, SessionTesting, fixture_ids = m3_env
+    cand_a_id = fixture_ids[0]
+    matches = client.post(
+        f"/api/candidates/{cand_a_id}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    ).json()
+
+    # Pick 2 distinct startups for batch outreach
+    seen_startups: set[int] = set()
+    chosen_theses: list[int] = []
+    for m in matches:
+        if m["startup"]["id"] not in seen_startups:
+            seen_startups.add(m["startup"]["id"])
+            chosen_theses.append(m["thesis_id"])
+        if len(chosen_theses) == 2:
+            break
+
+    batch_resp = client.post(
+        f"/api/candidates/{cand_a_id}/letters/batch",
+        json={"thesis_ids": chosen_theses},
+    )
+    assert batch_resp.status_code == 201
+    drafts = batch_resp.json()
+    assert len(drafts) == 2
+    assert drafts[0]["subject"] != drafts[1]["subject"]
+    assert drafts[0]["body"] != drafts[1]["body"]
+    assert drafts[0]["sender_email"] == "aarav.kulkarni.fixture@example.invalid"
+
+    # Patch composer sender_email & recipient_email individually
+    patch_resp = client.patch(
+        f"/api/letters/{drafts[0]['id']}",
+        json={"sender_email": "custom.sender@example.invalid", "recipient_email": "edited@example.invalid"},
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["sender_email"] == "custom.sender@example.invalid"
+    assert patch_resp.json()["recipient_email"] == "edited@example.invalid"
+
+    # Truzelo verification client maps safe vs catch_all honestly (never labels catch_all as Safe)
+    def _mock_handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers.get("authorization") == "Bearer test_secret_key"
+        import json as _json
+        email = _json.loads(request.content.decode("utf-8"))["email"]
+        if email == "abhishek@truefoundry.com":
+            return httpx.Response(200, json={"email": email, "status": "safe", "score": 99, "sendable": "yes", "catchAll": False, "reason": "Mailbox accepts mail."})
+        return httpx.Response(200, json={"email": email, "status": "catch_all", "score": 68, "sendable": "risky", "catchAll": True, "reason": "Domain accepts all addresses."})
+
+    with httpx.Client(transport=httpx.MockTransport(_mock_handler)) as mock_http:
+        safe_res = verify_email_with_truzelo("abhishek@truefoundry.com", api_key="test_secret_key", client=mock_http)
+        assert safe_res.verification_status == "safe"
+        assert safe_res.deliverability_checked == "mx_valid"
+        catch_res = verify_email_with_truzelo("karan@composio.dev", api_key="test_secret_key", client=mock_http)
+        assert catch_res.verification_status == "catch_all"
+        assert catch_res.deliverability_checked == "smtp_inconclusive"
+
+    # Endpoint refuses to verify missing / non-public founder emails (400)
+    with SessionTesting() as db:
+        from sqlalchemy import select
+        from app.models import Founder
+        no_email_founder = db.scalar(select(Founder).where(Founder.email.is_(None)))
+        assert no_email_founder is not None
+        no_email_id = no_email_founder.id
+        with_email_founder = db.scalar(select(Founder).where(Founder.email == "abhishek@truefoundry.com"))
+        with_email_id = with_email_founder.id
+
+    monkeypatch.setattr(settings, "truzelo_api_key", "test_secret_key")
+    err_resp = client.post(f"/api/founders/{no_email_id}/verify-email")
+    assert err_resp.status_code == 400
+    assert "email not found" in err_resp.json()["detail"].lower()
+
+    # Endpoint persists Truzelo result cleanly when mocked
+    def _mock_truzelo_call(email: str):
+        return safe_res
+
+    monkeypatch.setattr("app.api.intelligence.verify_email_with_truzelo", _mock_truzelo_call)
+    ok_verify = client.post(f"/api/founders/{with_email_id}/verify-email")
+    assert ok_verify.status_code == 200
+    assert ok_verify.json()["email_verification_status"] == "safe"
+    assert ok_verify.json()["email_verification_score"] == 99

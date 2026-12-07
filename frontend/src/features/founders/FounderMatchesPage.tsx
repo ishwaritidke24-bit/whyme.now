@@ -3,12 +3,13 @@ import { ArrowRight, ExternalLink, Search, SlidersHorizontal } from 'lucide-reac
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
+  EmailVerificationBadge,
   LoadingSkeleton,
   ResearchStatusBadge,
 } from '../../components/EditorialBadges';
 import { useWorkspace } from '../../hooks/useWorkspace';
 import type { RankedFounderMatch } from '../../types/api';
-import { getStartupHiringDisplay } from '../../utils/hiring';
+import { getStartupHiringDisplay, rankRolesForCandidate } from '../../utils/hiring';
 
 type SortKey = 'overall' | 'why_me' | 'why_now' | 'why_them';
 
@@ -31,6 +32,8 @@ export function FounderMatchesPage() {
   const [emailOnly, setEmailOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>('overall');
   const [showFilters, setShowFilters] = useState(false);
+  const [selectedThesisIds, setSelectedThesisIds] = useState<number[]>([]);
+  const [batchGenerating, setBatchGenerating] = useState(false);
   const [draftingThesisId, setDraftingThesisId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -78,6 +81,30 @@ export function FounderMatchesPage() {
     }
   };
 
+  const handleToggleSelect = (thesisId: number) => {
+    setSelectedThesisIds((prev) =>
+      prev.includes(thesisId) ? prev.filter((id) => id !== thesisId) : [...prev, thesisId],
+    );
+  };
+
+  const handleBatchGenerate = async () => {
+    if (!activeCandidate || selectedThesisIds.length === 0) return;
+    setActionError(null);
+    setBatchGenerating(true);
+    try {
+      const created = await api.generateBatchLetters(activeCandidate.id, selectedThesisIds);
+      if (created[0]) {
+        navigate(`/letters/${created[0].id}`);
+      } else {
+        navigate('/letters');
+      }
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.detail : 'Could not generate selected drafts.');
+    } finally {
+      setBatchGenerating(false);
+    }
+  };
+
   if (loadingProfile || loadingMatches) {
     return <LoadingSkeleton rows={5} />;
   }
@@ -116,9 +143,23 @@ export function FounderMatchesPage() {
             Ordered by your skills, goals, and recent company news.
           </p>
         </div>
-        <span className="font-mono text-xs text-graphite">
-          {filteredAndSorted.length} founder{filteredAndSorted.length === 1 ? '' : 's'}
-        </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {selectedThesisIds.length > 0 && (
+            <button
+              type="button"
+              disabled={batchGenerating}
+              onClick={() => void handleBatchGenerate()}
+              className="rounded-lg bg-vermilion px-3.5 py-2 text-xs font-semibold text-paper hover:bg-obsidian disabled:opacity-50"
+            >
+              {batchGenerating
+                ? 'Generating…'
+                : `Draft ${selectedThesisIds.length} personalised email${selectedThesisIds.length === 1 ? '' : 's'}`}
+            </button>
+          )}
+          <span className="font-mono text-xs text-graphite">
+            {filteredAndSorted.length} founder{filteredAndSorted.length === 1 ? '' : 's'}
+          </span>
+        </div>
       </header>
 
       {actionError && (
@@ -227,6 +268,13 @@ export function FounderMatchesPage() {
           >
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex flex-wrap items-baseline gap-2.5">
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${m.founder.full_name} at ${m.startup.name}`}
+                  checked={selectedThesisIds.includes(m.thesis_id)}
+                  onChange={() => handleToggleSelect(m.thesis_id)}
+                  className="h-4 w-4 accent-vermilion"
+                />
                 <span className="font-mono text-xs font-bold text-vermilion">
                   #{idx + 1}
                 </span>
@@ -240,6 +288,11 @@ export function FounderMatchesPage() {
                   {m.founder.role} · <strong className="font-medium text-ink">{m.startup.name}</strong>
                 </span>
                 <ResearchStatusBadge status={m.research_status} />
+                <EmailVerificationBadge
+                  email={m.founder.email_publicly_listed ? m.founder.email : null}
+                  status={m.founder.email_verification_status}
+                  deliverabilityChecked={m.founder.email_deliverability_checked}
+                />
               </div>
 
               <p className="text-sm leading-relaxed text-ink/90">
@@ -270,8 +323,9 @@ export function FounderMatchesPage() {
 
               {(() => {
                 const hiring = getStartupHiringDisplay(m.startup);
-                if (hiring.status === 'open_verified' && hiring.roles[0]) {
-                  const topRole = hiring.roles[0];
+                const rankedRoles = rankRolesForCandidate(hiring.roles, activeCandidate);
+                if (hiring.status === 'open_verified' && rankedRoles[0]) {
+                  const topRole = rankedRoles[0];
                   return (
                     <div className="flex flex-wrap items-center gap-2 text-xs text-evidence">
                       <span className="font-medium">

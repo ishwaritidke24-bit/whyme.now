@@ -106,6 +106,78 @@ export function EmailReadinessBadge({ status }: { status: EmailReadinessStatus }
   );
 }
 
+export function getFounderVerificationLabel(
+  status?: string,
+  deliverabilityChecked?: string,
+  email?: string | null,
+): { code: 'safe' | 'catch_all' | 'risky' | 'invalid' | 'unknown' | 'not_found'; label: string; className: string } {
+  if (!email) {
+    return {
+      code: 'not_found',
+      label: 'Email not found',
+      className: 'border-rule bg-cardstock text-graphite',
+    };
+  }
+  const normalized = (status || '').toLowerCase();
+  if (normalized === 'safe' || (!normalized && deliverabilityChecked === 'mx_valid')) {
+    return {
+      code: 'safe',
+      label: 'Safe',
+      className: 'border-evidence/30 bg-evidence/10 text-evidence',
+    };
+  }
+  if (normalized === 'catch_all' || (!normalized && deliverabilityChecked === 'smtp_inconclusive')) {
+    return {
+      code: 'catch_all',
+      label: 'Catch-all (unconfirmed)',
+      className: 'border-ochre/30 bg-ochre/10 text-ochre',
+    };
+  }
+  if (normalized === 'risky') {
+    return {
+      code: 'risky',
+      label: 'Risky',
+      className: 'border-ochre/30 bg-ochre/10 text-ochre',
+    };
+  }
+  if (normalized === 'invalid' || deliverabilityChecked === 'invalid') {
+    return {
+      code: 'invalid',
+      label: 'Invalid',
+      className: 'border-vermilion/30 bg-vermilion/10 text-vermilion',
+    };
+  }
+  return {
+    code: 'unknown',
+    label: 'Unknown',
+    className: 'border-rule bg-cardstock text-ink',
+  };
+}
+
+export function EmailVerificationBadge({
+  status,
+  deliverabilityChecked,
+  email,
+  score,
+}: {
+  status?: string;
+  deliverabilityChecked?: string;
+  email?: string | null;
+  score?: number | null;
+}) {
+  const meta = getFounderVerificationLabel(status, deliverabilityChecked, email);
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-sans text-xs font-medium ${meta.className}`}
+    >
+      <span>{meta.label}</span>
+      {typeof score === 'number' && meta.code !== 'not_found' && (
+        <span className="font-mono text-[10px] opacity-80">· {score}</span>
+      )}
+    </span>
+  );
+}
+
 const WARNING_DESCRIPTIONS: Record<string, string> = {
   NO_FOUNDER_EMAIL_ON_RECORD: 'No public founder email listed',
   EMAIL_OWNERSHIP_UNCONFIRMED: 'Email ownership unconfirmed',

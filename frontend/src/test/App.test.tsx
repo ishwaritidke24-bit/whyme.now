@@ -441,6 +441,12 @@ function installMockFetch(overrides?: {
           score_breakdown: MOCK_THESIS_101.score_breakdown,
         });
       }
+      if (url.endsWith('/api/candidates/1/letters/batch') && method === 'POST') {
+        return ok([
+          { ...currentLetter, id: 1, thesis_id: 101, subject: 'Latest Sarvam Draft', updated_at: '2026-12-07T12:00:00Z' },
+          { ...currentLetter, id: 2, thesis_id: 102, subject: 'Hoppscotch Draft', updated_at: '2026-12-07T12:01:00Z' },
+        ], 201);
+      }
       if (url.endsWith('/api/candidates/1/letters') && method === 'GET') {
         return ok([
           { ...currentLetter, id: 10, thesis_id: 101, subject: 'Old Sarvam Draft', updated_at: '2026-12-05T09:00:00Z' },
@@ -705,6 +711,11 @@ describe('WHYME.NOW Editorial Frontend', () => {
       expect(screen.getByRole('heading', { name: /Introduction to Dr\. Vivek Raghavan/i })).toBeInTheDocument();
     });
 
+    // Proper email composer header fields (From, To with Email not found badge, Subject)
+    expect(screen.getByLabelText(/^From$/i)).toHaveValue('aarav.fixture@example.invalid');
+    expect(screen.getByLabelText(/^To$/i)).toBeInTheDocument();
+    expect(screen.getByText('Email not found')).toBeInTheDocument();
+
     const bodyArea = screen.getByDisplayValue(/420ms to 180ms/i);
     await user.clear(bodyArea);
     await user.type(bodyArea, 'Reduced latency to 9ms in production.');
@@ -807,5 +818,11 @@ describe('WHYME.NOW Editorial Frontend', () => {
     await waitFor(() => {
       expect(screen.queryByText('Latest Sarvam Draft')).not.toBeInTheDocument();
     });
+
+    // Multi-company selection allows generating personalised drafts for multiple founders
+    const checkboxes = screen.getAllByRole('checkbox');
+    expect(checkboxes.length).toBeGreaterThanOrEqual(2);
+    await user.click(checkboxes[1]);
+    expect(screen.getByRole('button', { name: /Generate 2 drafts/i })).toBeInTheDocument();
   });
 });

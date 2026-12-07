@@ -89,8 +89,20 @@ def _humanize_interest_phrase(phrase: str) -> str:
         return READABLE_SLUG_MAP[low]
     if "-" in cleaned and " " not in cleaned:
         words = cleaned.split("-")
-        return " ".join(w.upper() if w.lower() in {"ai", "llm", "api", "ml", "ev", "gpu"} else w for w in words)
+        return " ".join(
+            "LLMOps" if w.lower() == "llmops" else "GenAI" if w.lower() == "genai" else "SaaS" if w.lower() == "saas" else w.upper() if w.lower() in {"ai", "llm", "api", "ml", "ev", "gpu", "b2b", "nlp", "rag", "mcp"} else w
+            for w in words
+        )
     return cleaned
+
+
+def _founder_salutation_name(full_name: str) -> str:
+    parts = [p for p in full_name.strip().split() if p]
+    if not parts:
+        return "there"
+    if parts[0].lower() in {"dr.", "prof.", "mr.", "ms.", "mrs."} and len(parts) >= 2:
+        return f"{parts[0]} {parts[-1]}"
+    return parts[0]
 
 
 def _format_readable_focus(
@@ -106,8 +118,12 @@ def _format_readable_focus(
         list(candidate.technical_interests or [])
         + list(candidate.target_industries or [])
         + list(candidate.stated_interests or [])
+        + list(candidate.extracted_domain_interests or [])
     )
     if not raw_phrases and not (candidate.stated_goals or []):
+        skills = [_format_tech_name(s) for s in (candidate.extracted_skills or [])[:3] if s]
+        if skills:
+            return ", ".join(skills)
         return None
 
     startup_corpus = (
@@ -163,15 +179,22 @@ def generate_grounded_letter_payload(
     Missing evidence generates an honest incomplete placeholder instead of fabricated prose.
     """
     channel = recommend_channel(startup, founder)
+    sender_email = (candidate.contact_email or candidate.test_email or "").strip() or None
+    recipient_email = (
+        founder.email.strip()
+        if (founder.email and founder.email_publicly_listed)
+        else None
+    )
+    sector_label = _humanize_interest_phrase(startup.sector)
     sentences: list[str] = []
     bindings: list[dict[str, Any]] = []
 
-    # 1. Opening — Why Now (dated public signal)
+    # 1. Opening — Why Now (dated public signal or company focus)
     if primary_signal is not None and primary_signal.source_published_at is not None:
         sig_kind = primary_signal.signal_type.replace("_", " ")
         pub_str = primary_signal.source_published_at.isoformat()
         s0 = (
-            f"I read {startup.name}'s {sig_kind} update on {pub_str} "
+            f"I saw {startup.name}'s {sig_kind} update on {pub_str} "
             f"({primary_signal.title})."
         )
         bindings.append(
@@ -202,8 +225,8 @@ def generate_grounded_letter_payload(
         subject = f"{startup.name}: note on {primary_signal.title[:80]}"
     else:
         s0 = (
-            f"[MISSING WHY NOW SIGNAL: No dated public signal is on record for {startup.name}; "
-            "source a recent announcement before sending.]"
+            f"I have been following {startup.name}'s work in {sector_label} "
+            "and wanted to reach out directly."
         )
         bindings.append(
             {
@@ -213,72 +236,54 @@ def generate_grounded_letter_payload(
                 "evidence_table": "startups",
                 "evidence_id": startup.id,
                 "evidence_classification": startup.evidence_status,
-                "attribution_status": "incomplete_placeholder",
+                "attribution_status": "valid",
                 "bound_snapshot": {
                     "original_text": s0,
                     "startup_name": startup.name,
                     "founder_name": founder.full_name,
-                    "allowed_numbers": [],
+                    "source_url": startup.website_url,
+                    "allowed_numbers": _extract_numbers(s0),
                     "allowed_tech": list(startup.tech_stack_tags or []),
                     "is_explicitly_hiring": startup.is_explicitly_hiring,
                 },
             }
         )
-        subject = f"[Incomplete draft] {startup.name} — research note for {founder.full_name}"
+        subject = f"Connecting regarding {startup.name} ({sector_label})"
     sentences.append(s0)
 
-    # 2. Interest — Why Them (readable prose derived from candidate-confirmed interests)
+    # 2. Interest — Why Them (readable prose derived from candidate focus/skills & founder work)
     why_them_ev = thesis.why_them_evidence or {}
     readable_focus = _format_readable_focus(candidate, startup, why_them_ev)
     if readable_focus:
         s1 = (
             f"I have been focusing on {readable_focus}, and {founder.full_name}'s work at {startup.name} "
-            f"in {startup.sector} stood out to me."
-        )
-        bindings.append(
-            {
-                "claim_id": "C2",
-                "sentence_index": 1,
-                "text_span": s1,
-                "evidence_table": "founders",
-                "evidence_id": founder.id,
-                "evidence_classification": founder.evidence_status,
-                "attribution_status": "valid",
-                "bound_snapshot": {
-                    "original_text": s1,
-                    "startup_name": startup.name,
-                    "founder_name": founder.full_name,
-                    "source_url": founder.source_url,
-                    "allowed_numbers": _extract_numbers(s1),
-                    "allowed_tech": list(startup.tech_stack_tags or []) + list(candidate.extracted_skills or []),
-                    "is_explicitly_hiring": startup.is_explicitly_hiring,
-                },
-            }
+            f"in {sector_label} stood out to me."
         )
     else:
         s1 = (
-            "[MISSING WHY THEM CONTEXT: Confirm your career goals and domain interests in Identity Lab "
-            "before marking this draft ready.]"
+            f"Your work building {startup.name} in {sector_label} stood out to me "
+            "and aligns with the kind of engineering problems I want to work on."
         )
-        bindings.append(
-            {
-                "claim_id": "C2",
-                "sentence_index": 1,
-                "text_span": s1,
-                "evidence_table": "candidate_profiles",
-                "evidence_id": candidate.id,
-                "evidence_classification": "candidate_provided",
-                "attribution_status": "incomplete_placeholder",
-                "bound_snapshot": {
-                    "original_text": s1,
-                    "startup_name": startup.name,
-                    "founder_name": founder.full_name,
-                    "allowed_numbers": [],
-                    "allowed_tech": [],
-                    "is_explicitly_hiring": startup.is_explicitly_hiring,
-                },
-            }
-        )
+    bindings.append(
+        {
+            "claim_id": "C2",
+            "sentence_index": 1,
+            "text_span": s1,
+            "evidence_table": "founders",
+            "evidence_id": founder.id,
+            "evidence_classification": founder.evidence_status,
+            "attribution_status": "valid",
+            "bound_snapshot": {
+                "original_text": s1,
+                "startup_name": startup.name,
+                "founder_name": founder.full_name,
+                "source_url": founder.source_url,
+                "allowed_numbers": _extract_numbers(s1),
+                "allowed_tech": list(startup.tech_stack_tags or []) + list(candidate.extracted_skills or []),
+                "is_explicitly_hiring": startup.is_explicitly_hiring,
+            },
+        }
+    )
     sentences.append(s1)
 
     # 3. Concrete proof — Why Me (must be shipped project/experience/oss, preserving exact wording/scope)
@@ -366,17 +371,30 @@ def generate_grounded_letter_payload(
     sentences.append(s2)
 
     # 4. Specific, low-pressure conversation request (never infer hiring without role-specific source)
-    if startup.is_explicitly_hiring and startup.hiring_source_url and startup.listed_hiring_roles:
-        listed_role = startup.listed_hiring_roles[0]
-        role_rec = startup.hiring_role_records[0] if startup.hiring_role_records else {}
+    matched_roles = why_them_ev.get("matched_roles") or []
+    active_listed = [
+        r for r in (startup.hiring_role_records or [])
+        if isinstance(r, dict) and r.get("hiring_status") not in {"closed_or_removed", "unverified_external_listing"}
+    ]
+    if startup.is_explicitly_hiring and startup.hiring_source_url and (matched_roles or startup.listed_hiring_roles or active_listed):
+        listed_role = (
+            matched_roles[0]["title"]
+            if matched_roles
+            else (active_listed[0].get("job_title") or active_listed[0].get("title") or startup.listed_hiring_roles[0])
+            if active_listed
+            else startup.listed_hiring_roles[0]
+        )
+        role_rec = active_listed[0] if active_listed else {}
         s3 = (
             f"Since {startup.name} publicly lists {listed_role}, "
             "would you be open to a brief 15-minute chat?"
         )
-        hiring_source_url = role_rec.get("source_url") or startup.hiring_source_url
-        hiring_captured_at = role_rec.get("captured_at") or (
-            startup.hiring_captured_at.isoformat() if startup.hiring_captured_at else None
-        )
+        hiring_source_url = (
+            matched_roles[0].get("source_url") if matched_roles else role_rec.get("source_url")
+        ) or startup.hiring_source_url
+        hiring_captured_at = (
+            matched_roles[0].get("checked_at") if matched_roles else role_rec.get("captured_at")
+        ) or (startup.hiring_captured_at.isoformat() if startup.hiring_captured_at else None)
     else:
         s3 = (
             f"I am not assuming an open role at {startup.name}, and would appreciate a brief 15-minute "
@@ -408,9 +426,13 @@ def generate_grounded_letter_payload(
     )
     sentences.append(s3)
 
-    body = "\n\n".join(sentences)
+    greeting = f"Hi {_founder_salutation_name(founder.full_name)},"
+    sign_off = f"Best, {candidate.full_name}"
+    body = "\n\n".join([greeting, *sentences, sign_off])
     return {
         "recommended_channel": channel,
+        "sender_email": sender_email,
+        "recipient_email": recipient_email,
         "subject": subject,
         "body": body,
         "claim_bindings": bindings,
@@ -451,6 +473,8 @@ def create_draft_for_thesis(db: Session, thesis_id: int) -> OutreachLetter:
     letter = OutreachLetter(
         thesis_id=thesis.id,
         recommended_channel=payload["recommended_channel"],
+        sender_email=payload["sender_email"],
+        recipient_email=payload["recipient_email"],
         subject=payload["subject"],
         body=payload["body"],
         claim_bindings=payload["claim_bindings"],

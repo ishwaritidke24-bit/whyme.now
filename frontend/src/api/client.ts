@@ -10,6 +10,7 @@ import type {
   EmailReadiness,
   EvidenceTable,
   FounderDetail,
+  FounderEmailVerificationResponse,
   LetterExportResponse,
   OutreachLetter,
   ProofKind,
@@ -205,6 +206,10 @@ export const api = {
   listStartups: () => request<StartupDetail[]>('/api/startups'),
   getStartup: (startupId: number) => request<StartupDetail>(`/api/startups/${startupId}`),
   getFounder: (founderId: number) => request<FounderDetail>(`/api/founders/${founderId}`),
+  verifyFounderEmail: (founderId: number) =>
+    request<FounderEmailVerificationResponse>(`/api/founders/${founderId}/verify-email`, {
+      method: 'POST',
+    }),
 
   calculateMatches: (candidateId: number, referenceDate?: string) =>
     request<RankedFounderMatch[]>(`/api/candidates/${candidateId}/matches/calculate`, {
@@ -255,6 +260,11 @@ export const api = {
   // Letter Room
   listCandidateLetters: (candidateId: number) =>
     request<OutreachLetter[]>(`/api/candidates/${candidateId}/letters`),
+  generateBatchLetters: (candidateId: number, thesisIds: number[]) =>
+    request<OutreachLetter[]>(`/api/candidates/${candidateId}/letters/batch`, {
+      method: 'POST',
+      body: JSON.stringify({ thesis_ids: thesisIds }),
+    }),
   generateLetter: (thesisId: number) =>
     request<OutreachLetter>(`/api/theses/${thesisId}/letters`, { method: 'POST' }),
   getLetter: (letterId: number) => request<OutreachLetter>(`/api/letters/${letterId}`),
@@ -262,7 +272,13 @@ export const api = {
     request<void>(`/api/letters/${letterId}`, { method: 'DELETE' }),
   editLetter: (
     letterId: number,
-    payload: Partial<{ subject: string; body: string; recommended_channel: string }>,
+    payload: Partial<{
+      sender_email: string;
+      recipient_email: string;
+      subject: string;
+      body: string;
+      recommended_channel: string;
+    }>,
   ) =>
     request<OutreachLetter>(`/api/letters/${letterId}`, {
       method: 'PATCH',

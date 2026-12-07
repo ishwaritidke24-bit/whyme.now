@@ -18,6 +18,7 @@ from app.models import (
 )
 from app.schemas.intelligence import (
     AuditReportResponse,
+    BatchLetterCreateRequest,
     CalculateMatchesRequest,
     CandidateTestSendRequest,
     CandidateTestSendResponse,
@@ -25,6 +26,7 @@ from app.schemas.intelligence import (
     ContactThesisResponse,
     EmailReadinessResponse,
     FounderDetailResponse,
+    FounderEmailVerificationResponse,
     HumanReviewRequest,
     LetterEditRequest,
     LetterExportRequest,
@@ -48,6 +50,11 @@ from app.services.letter_generator import create_draft_for_thesis
 from app.services.three_why_engine import (
     calculate_founder_matches_for_candidate,
     regenerate_single_thesis,
+)
+from app.services.truzelo_client import (
+    TruzeloApiError,
+    TruzeloConfigurationError,
+    verify_email_with_truzelo,
 )
 
 
@@ -196,12 +203,67 @@ def get_founder_profile(founder_id: int, db: Session = Depends(get_db)) -> Found
         email_publicly_listed=founder.email_publicly_listed,
         email_source_url=founder.email_source_url,
         email_deliverability_checked=founder.email_deliverability_checked,
+        email_verification_status=founder.email_verification_status,
+        email_verification_score=founder.email_verification_score,
+        email_verification_reason=founder.email_verification_reason,
+        email_verified_at=founder.email_verified_at,
         founder_ownership_confirmed=founder.founder_ownership_confirmed,
         linkedin_url=founder.linkedin_url,
         x_url=founder.x_url,
         github_url=founder.github_url,
         startup=founder.startup,
         signals=founder_signals,
+    )
+
+
+@router.post("/founders/{founder_id}/verify-email", response_model=FounderEmailVerificationResponse)
+def verify_founder_public_email(
+    founder_id: int,
+    db: Session = Depends(get_db),
+) -> FounderEmailVerificationResponse:
+    """
+    Verify an already publicly sourced founder email using Truzelo /api/verify.
+    Never guesses missing emails and never classifies catch-all domains as Safe.
+    """
+    if settings.synthetic_demo_only:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Live external verification calls are disabled in public synthetic-only demo mode.",
+        )
+
+    founder = db.get(Founder, founder_id)
+    if founder is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Founder not found.")
+    if not founder.email or not founder.email_publicly_listed or not founder.email_source_url:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email not found in verified public sources; guessed addresses cannot be verified.",
+        )
+
+    try:
+        result = verify_email_with_truzelo(founder.email)
+    except TruzeloConfigurationError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except TruzeloApiError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+    founder.email_verification_status = result.verification_status
+    founder.email_verification_score = result.score
+    founder.email_verification_reason = result.reason
+    founder.email_deliverability_checked = result.deliverability_checked
+    founder.email_verified_at = result.checked_at
+    db.commit()
+    db.refresh(founder)
+
+    return FounderEmailVerificationResponse(
+        founder_id=founder.id,
+        email=founder.email,
+        email_source_url=founder.email_source_url,
+        email_verification_status=founder.email_verification_status,
+        email_verification_score=founder.email_verification_score,
+        email_verification_reason=founder.email_verification_reason,
+        email_deliverability_checked=founder.email_deliverability_checked,
+        checked_at=result.checked_at,
     )
 
 
@@ -348,6 +410,39 @@ def generate_outreach_letter(thesis_id: int, db: Session = Depends(get_db)) -> O
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
+@router.post(
+    "/candidates/{candidate_id}/letters/batch",
+    response_model=list[OutreachLetterResponse],
+    status_code=status.HTTP_201_CREATED,
+)
+def generate_batch_outreach_letters(
+    candidate_id: int,
+    payload: BatchLetterCreateRequest,
+    db: Session = Depends(get_db),
+) -> list[OutreachLetter]:
+    """Generate a separate personalised draft for each selected recommended company/founder thesis."""
+    candidate = db.get(CandidateProfile, candidate_id)
+    if candidate is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate profile not found.")
+    _assert_candidate_demo_allowed(candidate)
+
+    unique_ids: list[int] = []
+    for tid in payload.thesis_ids:
+        if tid not in unique_ids:
+            unique_ids.append(tid)
+
+    letters: list[OutreachLetter] = []
+    for tid in unique_ids:
+        thesis = _load_thesis_or_404(db, tid)
+        if thesis.candidate_id != candidate_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Thesis {tid} does not belong to candidate {candidate_id}.",
+            )
+        letters.append(create_draft_for_thesis(db, tid))
+    return letters
+
+
 @router.get("/candidates/{candidate_id}/letters", response_model=list[OutreachLetterResponse])
 def list_candidate_letters(candidate_id: int, db: Session = Depends(get_db)) -> list[OutreachLetter]:
     candidate = db.get(CandidateProfile, candidate_id)
@@ -391,6 +486,10 @@ def edit_outreach_letter(
     updates = payload.model_dump(exclude_unset=True)
 
     text_changed = False
+    if "sender_email" in updates:
+        letter.sender_email = (updates["sender_email"] or "").strip() or None
+    if "recipient_email" in updates:
+        letter.recipient_email = (updates["recipient_email"] or "").strip() or None
     if "subject" in updates and updates["subject"] is not None and updates["subject"] != letter.subject:
         letter.subject = updates["subject"]
         text_changed = True

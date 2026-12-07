@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import SessionLocal, init_db
 from app.models import Founder, PublicSignal, Startup
+from app.services.truzelo_client import map_deliverability_to_verification_status
 from app.validation.source_validator import CuratedDataset, validate_curated_dataset_dict
 
 
@@ -94,6 +95,10 @@ def seed_curated_database(db: Session, seed_path: Path | str | None = None) -> d
                     email_publicly_listed=f_rec.email_publicly_listed,
                     email_source_url=f_rec.email_source_url,
                     email_deliverability_checked=f_rec.email_deliverability_checked,
+                    email_verification_status=map_deliverability_to_verification_status(
+                        f_rec.email,
+                        f_rec.email_deliverability_checked,
+                    ),
                     founder_ownership_confirmed=f_rec.founder_ownership_confirmed,
                     linkedin_url=f_rec.linkedin_url,
                     x_url=f_rec.x_url,
@@ -114,6 +119,11 @@ def seed_curated_database(db: Session, seed_path: Path | str | None = None) -> d
                 founder.email_publicly_listed = f_rec.email_publicly_listed
                 founder.email_source_url = f_rec.email_source_url
                 founder.email_deliverability_checked = f_rec.email_deliverability_checked
+                if founder.email_verified_at is None:
+                    founder.email_verification_status = map_deliverability_to_verification_status(
+                        f_rec.email,
+                        f_rec.email_deliverability_checked,
+                    )
                 founder.founder_ownership_confirmed = f_rec.founder_ownership_confirmed
                 founder.linkedin_url = f_rec.linkedin_url
                 founder.x_url = f_rec.x_url

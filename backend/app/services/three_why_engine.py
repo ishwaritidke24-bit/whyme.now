@@ -117,6 +117,89 @@ def _norm_phrase_list(items: list[str]) -> set[str]:
     return out
 
 
+def _active_hiring_roles(startup: Startup) -> list[dict[str, Any]]:
+    """Return only active, source-verified hiring role records (exclude closed/unverified listings)."""
+    excluded = {"closed_or_removed", "unverified_external_listing"}
+    active: list[dict[str, Any]] = []
+    for rec in list(startup.hiring_role_records or []):
+        if not isinstance(rec, dict):
+            continue
+        rec_status = str(rec.get("hiring_status") or "open_verified").strip().lower()
+        if rec_status in excluded:
+            continue
+        active.append(rec)
+    return active
+
+
+def _evaluate_candidate_role_fit(
+    candidate: CandidateProfile,
+    startup: Startup,
+) -> dict[str, Any]:
+    """Rank active verified open roles for this candidate by skills and location/work-mode fit."""
+    cand_skills: set[str] = {t.strip().lower() for t in (candidate.extracted_skills or []) if t.strip()}
+    for proof in (candidate.proofs or []):
+        cand_skills.update(t.strip().lower() for t in (proof.tech_tags or []) if t.strip())
+    cand_skills_expanded = _expand_tokens(cand_skills)
+
+    pref_locs = {
+        loc.strip().lower()
+        for loc in list(candidate.preferred_locations or []) + ([candidate.location] if candidate.location else [])
+        if loc and loc.strip() and "not specified" not in loc.lower()
+    }
+    if any("bangalore" in loc for loc in pref_locs):
+        pref_locs.add("bengaluru")
+    if any("bengaluru" in loc for loc in pref_locs):
+        pref_locs.add("bangalore")
+
+    matched_roles: list[dict[str, Any]] = []
+    for rec in _active_hiring_roles(startup):
+        title = str(rec.get("job_title") or rec.get("title") or "").strip()
+        location = str(rec.get("job_location") or rec.get("location") or startup.city or "").strip()
+        work_mode = str(rec.get("work_arrangement") or "").strip()
+        req_skills = [str(s).strip().lower() for s in (rec.get("required_skills") or []) if str(s).strip()]
+        role_tokens = _norm_phrase_list([title] + req_skills)
+        skill_overlap = sorted(
+            t for t in (set(req_skills) | role_tokens)
+            if t in cand_skills_expanded or _expand_tokens({t}).intersection(cand_skills)
+        )
+        loc_lower = f"{location} {work_mode}".lower()
+        loc_match = (
+            not pref_locs
+            or "remote" in loc_lower
+            or any(pl in loc_lower for pl in pref_locs)
+        )
+        matched_roles.append(
+            {
+                "title": title,
+                "location": location,
+                "work_arrangement": work_mode or None,
+                "experience_requirements": rec.get("experience_requirements"),
+                "matched_skills": skill_overlap[:6],
+                "location_match": loc_match,
+                "apply_url": rec.get("application_url") or rec.get("job_url") or rec.get("source_url"),
+                "source_url": rec.get("hiring_source_url") or rec.get("source_url") or startup.hiring_source_url,
+                "checked_at": rec.get("hiring_checked_at") or rec.get("captured_at"),
+                "_rank_key": (len(skill_overlap), 1 if loc_match else 0),
+            }
+        )
+
+    matched_roles.sort(key=lambda r: (-r["_rank_key"][0], -r["_rank_key"][1], r["title"]))
+    for item in matched_roles:
+        item.pop("_rank_key", None)
+
+    startup_loc_lower = (startup.city or "").lower()
+    company_location_match = (
+        not pref_locs
+        or "remote" in startup_loc_lower
+        or any(pl in startup_loc_lower for pl in pref_locs)
+        or any(r["location_match"] for r in matched_roles)
+    )
+    return {
+        "location_match": company_location_match,
+        "matched_roles": matched_roles,
+    }
+
+
 def _compute_why_them(
     candidate: CandidateProfile,
     startup: Startup,
@@ -215,6 +298,8 @@ def _compute_why_them(
             f"limited explicit goal/interest overlap recorded with {founder.full_name}."
         )
 
+    role_fit = _evaluate_candidate_role_fit(candidate, startup)
+
     evidence = {
         "matched_interests": matched_interests,
         "matched_domains": matched_domains,
@@ -222,6 +307,8 @@ def _compute_why_them(
         "matched_founder_background": matched_founder_bg,
         "stage_matched": stage_match == 1.0,
         "stage_match_reason": stage_match_reason,
+        "location_match": role_fit["location_match"],
+        "matched_roles": role_fit["matched_roles"],
         "company_context": f"{startup.name}: {startup.one_liner}",
         "founder_context": f"{founder.full_name} ({founder.role}): {founder.bio_summary}",
         "evidence_references": [
@@ -346,7 +433,18 @@ def _compute_why_me(
             "no shipped project or work experience matches this startup's stack yet."
         )
     else:
-        summary = f"No candidate proofs currently match {startup.name}'s stack or problem focus."
+        cand_skills = _norm_phrase_list(list(candidate.extracted_skills or []))
+        matched_raw_skills = sorted(
+            t for t in cand_skills if t in startup_tech_expanded or _expand_tokens({t}).intersection(startup_tech)
+        )
+        if matched_raw_skills and startup_tech:
+            tech_denom = max(1, min(len(startup_tech), 4))
+            skill_rel = min(1.0, len(matched_raw_skills) / tech_denom)
+            score = round(100.0 * skill_rel * PROOF_TYPE_WEIGHTS["skill"] * EVIDENCE_TIER_MULTIPLIERS["candidate_provided"], 2)
+            aggregation_rule = "extracted_skills_fallback (0.20 * 0.70 * overlap)"
+            summary = f"Extracted resume skills align via {', '.join(matched_raw_skills[:4])}."
+        else:
+            summary = f"No candidate proofs currently match {startup.name}'s stack or problem focus."
 
     return {
         "score": score,
@@ -451,9 +549,14 @@ def _compute_why_now(
         )
     )
 
+    active_roles = _active_hiring_roles(startup)
     has_explicit_hiring = bool(
         startup.is_explicitly_hiring
-        and (startup.hiring_source_url or any(s.is_hiring_signal for s in startup.signals))
+        and (
+            bool(active_roles)
+            or (startup.hiring_source_url and bool(startup.listed_hiring_roles))
+            or any(s.is_hiring_signal for s in startup.signals)
+        )
     )
     if not has_explicit_hiring:
         warnings.append("NO_EXPLICIT_HIRING_SOURCE")

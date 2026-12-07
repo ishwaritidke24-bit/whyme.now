@@ -7,13 +7,15 @@ import {
   Download,
   ExternalLink,
   Link2,
+  RefreshCw,
   Send,
   ShieldCheck,
 } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
   EmailReadinessBadge,
+  EmailVerificationBadge,
   EvidenceClassificationPill,
   LoadingSkeleton,
   ResearchStatusBadge,
@@ -36,23 +38,31 @@ interface EvidenceOption {
   id: number;
 }
 
+const PURE_SALUTATION_CLIENT_RE =
+  /^(?:hi|hello|hey|dear|thanks|thank\s+you|best|regards|warm\s+regards|sincerely)[,\s.!A-Za-z\[\]-]{0,90}$/i;
+
 export function LetterRoomPage() {
   const { id } = useParams<{ id: string }>();
   const letterId = Number(id);
-  const { activeCandidate, syntheticDemoOnly } = useWorkspace();
+  const navigate = useNavigate();
+  const { activeCandidate, matches, syntheticDemoOnly } = useWorkspace();
 
   const [letter, setLetter] = useState<OutreachLetter | null>(null);
   const [thesis, setThesis] = useState<ContactThesis | null>(null);
   const [readiness, setReadiness] = useState<EmailReadiness | null>(null);
   const [auditReport, setAuditReport] = useState<AuditReport | null>(null);
+  const [peerLetters, setPeerLetters] = useState<OutreachLetter[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
+  const [senderEmail, setSenderEmail] = useState('');
+  const [recipientEmail, setRecipientEmail] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [channel, setChannel] = useState('email');
   const [saving, setSaving] = useState(false);
+  const [verifyingFounder, setVerifyingFounder] = useState(false);
 
   const [bindSentenceIdx, setBindSentenceIdx] = useState(0);
   const [bindEvidenceKey, setBindEvidenceKey] = useState('');
@@ -70,6 +80,7 @@ export function LetterRoomPage() {
     }
     setLoading(true);
     setError(null);
+    setExportResult(null);
     try {
       const l = await api.getLetter(letterId);
       const [t, r, a] = await Promise.all([
@@ -81,18 +92,36 @@ export function LetterRoomPage() {
       setThesis(t);
       setReadiness(r);
       setAuditReport(a);
+      setSenderEmail(l.sender_email ?? activeCandidate?.contact_email ?? activeCandidate?.test_email ?? '');
+      setRecipientEmail(l.recipient_email ?? (t.founder.email_publicly_listed ? t.founder.email ?? '' : ''));
       setSubject(l.subject);
       setBody(l.body);
       setChannel(l.recommended_channel);
       if (r.candidate_test_email) {
         setTestDestination((prev) => prev || r.candidate_test_email || '');
       }
+      api
+        .listCandidateLetters(t.candidate_id)
+        .then((all) => {
+          if (Array.isArray(all)) {
+            const seen = new Set<number>();
+            const deduped: OutreachLetter[] = [];
+            for (const item of all) {
+              if (!item || typeof item.thesis_id !== 'number') continue;
+              if (seen.has(item.thesis_id)) continue;
+              seen.add(item.thesis_id);
+              deduped.push(item);
+            }
+            setPeerLetters(deduped);
+          }
+        })
+        .catch(() => {});
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : 'Failed to load Letter Room.');
     } finally {
       setLoading(false);
     }
-  }, [letterId]);
+  }, [letterId, activeCandidate?.contact_email, activeCandidate?.test_email]);
 
   useEffect(() => {
     void loadWorkspace();
@@ -155,6 +184,8 @@ export function LetterRoomPage() {
     setStatusNotice(null);
     try {
       const updated = await api.editLetter(letter.id, {
+        sender_email: senderEmail.trim(),
+        recipient_email: recipientEmail.trim(),
         subject,
         body,
         recommended_channel: channel,
@@ -175,6 +206,35 @@ export function LetterRoomPage() {
       setError(err instanceof ApiError ? err.detail : 'Failed to save and check draft.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleVerifyFounderEmail = async () => {
+    if (!thesis) return;
+    setVerifyingFounder(true);
+    setError(null);
+    try {
+      const res = await api.verifyFounderEmail(thesis.founder.id);
+      setThesis((prev) =>
+        prev
+          ? {
+              ...prev,
+              founder: {
+                ...prev.founder,
+                email_verification_status: res.email_verification_status,
+                email_verification_score: res.email_verification_score,
+                email_verification_reason: res.email_verification_reason,
+                email_deliverability_checked: res.email_deliverability_checked,
+                email_verified_at: res.checked_at,
+              },
+            }
+          : prev,
+      );
+      setStatusNotice(`Truzelo verification result: ${res.email_verification_status}.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : 'Truzelo verification check failed.');
+    } finally {
+      setVerifyingFounder(false);
     }
   };
 
@@ -228,7 +288,14 @@ export function LetterRoomPage() {
     try {
       const res = await api.exportLetter(letter.id, mode);
       setExportResult(res);
-      const fullPayload = `Subject: ${res.subject}\n\n${res.body}\n\n---\nCitations:\n${res.citations_text}`;
+      const headerLines = [
+        senderEmail ? `From: ${senderEmail}` : null,
+        recipientEmail ? `To: ${recipientEmail}` : 'To: Email not found (use verified channel)',
+        `Subject: ${res.subject}`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+      const fullPayload = `${headerLines}\n\n${res.body}\n\n---\nCitations:\n${res.citations_text}`;
       if (mode === 'copy' && navigator.clipboard?.writeText) {
         try {
           await navigator.clipboard.writeText(fullPayload);
@@ -277,15 +344,53 @@ export function LetterRoomPage() {
     );
   }
 
-  const isDirty = subject !== letter.subject || body !== letter.body || channel !== letter.recommended_channel;
-  const sentences = body
+  const isDirty =
+    senderEmail !== (letter.sender_email ?? activeCandidate?.contact_email ?? activeCandidate?.test_email ?? '') ||
+    recipientEmail !== (letter.recipient_email ?? (thesis.founder.email_publicly_listed ? thesis.founder.email ?? '' : '')) ||
+    subject !== letter.subject ||
+    body !== letter.body ||
+    channel !== letter.recommended_channel;
+
+  const rawParagraphs = body
     .split(/\n+/)
     .map((p) => p.trim())
     .filter(Boolean);
+  const factualSentences = rawParagraphs.filter((s) => !PURE_SALUTATION_CLIENT_RE.test(s));
+  const sentences = factualSentences.length > 0 ? factualSentences : rawParagraphs;
 
   return (
     <div className="space-y-6">
-      {/* Writing Studio Header */}
+      {/* Multi-Company Draft Switcher Bar (when 2+ drafts exist) */}
+      {peerLetters.length > 1 && (
+        <nav
+          aria-label="Draft queue"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-rule bg-cardstock/45 p-2.5"
+        >
+          <span className="px-2 font-mono text-[11px] uppercase tracking-wider text-graphite">
+            Drafts ({peerLetters.length}):
+          </span>
+          {peerLetters.map((pl) => {
+            const m = matches.find((row) => row.thesis_id === pl.thesis_id);
+            const active = pl.id === letter.id;
+            return (
+              <button
+                key={pl.id}
+                type="button"
+                onClick={() => navigate(`/letters/${pl.id}`)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-obsidian text-paper'
+                    : 'bg-white text-ink hover:border-ink hover:bg-paper'
+                }`}
+              >
+                {m ? `${m.startup.name} · ${m.founder.full_name.split(' ')[0]}` : `Draft #${pl.id}`}
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
+      {/* Email Composer Header */}
       <header className="flex flex-col gap-4 border-b border-rule pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <Link
@@ -294,8 +399,8 @@ export function LetterRoomPage() {
           >
             <ArrowLeft className="h-4 w-4" /> Back to {thesis.founder.full_name}
           </Link>
-          <h1 className="mt-2 font-serif text-3xl font-normal tracking-tight text-ink sm:text-[42px] sm:leading-tight">
-            Introduction to <span className="italic">{thesis.founder.full_name}</span>
+          <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+            Introduction to {thesis.founder.full_name}
           </h1>
           <p className="mt-1 text-base text-graphite">
             {thesis.founder.role} at{' '}
@@ -324,87 +429,160 @@ export function LetterRoomPage() {
         </div>
       )}
 
-      {/* Split Workspace: Elevated White Manuscript Paper Left · Evidence Rail Right */}
+      {/* Split Workspace: Real Email Composer Left · Fact-Check & Source Evidence Right */}
       <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
         <section className="min-w-0 space-y-5 lg:col-span-7">
-          <div className="space-y-5 rounded-3xl border border-ink/10 bg-white p-6 shadow-elevated sm:p-9">
-            <div className="grid gap-4 border-b border-rule pb-4 sm:grid-cols-4">
-              <div className="min-w-0 sm:col-span-3">
-                <label className="block font-mono text-[11px] uppercase tracking-wider text-graphite">
-                  Subject
+          <div className="overflow-hidden rounded-3xl border border-ink/15 bg-white shadow-elevated">
+            {/* Composer Envelope Header (From, To, Subject, Channel) */}
+            <div className="divide-y divide-rule border-b border-rule bg-paper/45 px-6 sm:px-8">
+              <div className="flex flex-wrap items-center gap-3 py-3">
+                <label
+                  htmlFor="composer-from"
+                  className="w-16 shrink-0 font-mono text-[11px] uppercase tracking-wider text-graphite"
+                >
+                  From
                 </label>
                 <input
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  className="mt-1 w-full bg-transparent font-serif text-lg text-ink focus:outline-none"
+                  id="composer-from"
+                  type="email"
+                  value={senderEmail}
+                  onChange={(e) => setSenderEmail(e.target.value)}
+                  placeholder="your-email@domain.com"
+                  className="min-w-0 flex-1 bg-transparent text-sm font-medium text-ink focus:outline-none"
                 />
               </div>
 
-              <div>
-                <label className="block font-mono text-[11px] uppercase tracking-wider text-graphite">
-                  Channel
+              <div className="flex flex-wrap items-center gap-3 py-3">
+                <label
+                  htmlFor="composer-to"
+                  className="w-16 shrink-0 font-mono text-[11px] uppercase tracking-wider text-graphite"
+                >
+                  To
                 </label>
+                <input
+                  id="composer-to"
+                  type="email"
+                  value={recipientEmail}
+                  onChange={(e) => setRecipientEmail(e.target.value)}
+                  placeholder="Email not found (enter manually or use LinkedIn/Careers)"
+                  className="min-w-[180px] flex-1 bg-transparent text-sm font-medium text-ink focus:outline-none"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <EmailVerificationBadge
+                    email={thesis.founder.email_publicly_listed ? thesis.founder.email : null}
+                    status={thesis.founder.email_verification_status}
+                    deliverabilityChecked={thesis.founder.email_deliverability_checked}
+                    score={thesis.founder.email_verification_score}
+                  />
+                  {thesis.founder.email_source_url && thesis.founder.email_publicly_listed && (
+                    <a
+                      href={thesis.founder.email_source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs font-semibold text-vermilion hover:underline"
+                    >
+                      Source
+                    </a>
+                  )}
+                  {thesis.founder.email_publicly_listed &&
+                    thesis.founder.email &&
+                    !syntheticDemoOnly && (
+                      <button
+                        type="button"
+                        disabled={verifyingFounder}
+                        onClick={() => void handleVerifyFounderEmail()}
+                        className="inline-flex items-center gap-1 rounded-md border border-rule bg-white px-2 py-0.5 text-[11px] font-semibold text-ink hover:border-vermilion hover:text-vermilion disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-2.5 w-2.5 ${verifyingFounder ? 'animate-spin' : ''}`} />
+                        {verifyingFounder ? 'Checking…' : 'Verify'}
+                      </button>
+                    )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 py-3">
+                <label
+                  htmlFor="composer-subject"
+                  className="w-16 shrink-0 font-mono text-[11px] uppercase tracking-wider text-graphite"
+                >
+                  Subject
+                </label>
+                <input
+                  id="composer-subject"
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  className="min-w-[200px] flex-1 bg-transparent text-base font-semibold text-ink focus:outline-none"
+                />
                 <select
+                  aria-label="Channel"
                   value={channel}
                   onChange={(e) => setChannel(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-rule bg-paper px-2.5 py-2 text-xs sm:text-sm"
+                  className="rounded-lg border border-rule bg-white px-2.5 py-1 text-xs font-medium text-ink"
                 >
+                  <option value="email">Email</option>
                   <option value="linkedin_dm">LinkedIn DM</option>
                   <option value="x_dm">X / Twitter DM</option>
                   <option value="careers_portal">Careers Portal</option>
-                  <option value="email">Email (Founder)</option>
                   <option value="manual_research_channel">Manual Channel</option>
                 </select>
               </div>
             </div>
 
-            <div>
+            {/* Composer Body */}
+            <div className="space-y-4 p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="font-mono text-[11px] uppercase tracking-wider text-graphite">
-                  Email draft
+                <label
+                  htmlFor="composer-body"
+                  className="font-mono text-[11px] uppercase tracking-wider text-graphite"
+                >
+                  Message
                 </label>
-                <span className="text-xs text-graphite">Saved locally</span>
+                <span className="text-xs text-graphite">
+                  Saved locally · Never auto-sent to founders
+                </span>
               </div>
+
               <textarea
-                rows={11}
+                id="composer-body"
+                rows={12}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
-                className="mt-2.5 w-full rounded-2xl border border-rule bg-paper/45 p-5 font-sans text-[17px] leading-[1.72] text-ink focus:border-vermilion focus:bg-white focus:outline-none"
+                className="w-full rounded-2xl border border-rule bg-paper/45 p-5 font-sans text-[15px] leading-[1.7] text-ink focus:border-vermilion focus:bg-white focus:outline-none"
               />
-            </div>
 
-            {/* Rounded Pill Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSaveAndAudit()}
-                className="rounded-full bg-ink px-6 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-vermilion disabled:opacity-50"
-              >
-                {saving
-                  ? 'Checking claims…'
-                  : isDirty
-                    ? 'Save & Check Claims'
-                    : 'Re-Run Claim Check'}
-              </button>
-
-              <div className="flex flex-wrap gap-2">
+              {/* Composer Action Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
                 <button
                   type="button"
-                  onClick={() => void handleExport('copy')}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-paper px-4 py-2.5 text-sm font-semibold text-ink hover:border-ink"
+                  disabled={saving}
+                  onClick={() => void handleSaveAndAudit()}
+                  className="rounded-full bg-ink px-6 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-vermilion disabled:opacity-50"
                 >
-                  <ClipboardCopy className="h-4 w-4" />
-                  Copy Draft
+                  {saving
+                    ? 'Checking claims…'
+                    : isDirty
+                      ? 'Save & Check Claims'
+                      : 'Re-Run Claim Check'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void handleExport('export_text')}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-ink bg-white px-4 py-2.5 text-sm font-semibold text-ink hover:bg-cardstock"
-                >
-                  <Download className="h-4 w-4" />
-                  Export w/ Citations
-                </button>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleExport('copy')}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-paper px-4 py-2.5 text-sm font-semibold text-ink hover:border-ink"
+                  >
+                    <ClipboardCopy className="h-4 w-4" />
+                    Copy Draft
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleExport('export_text')}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-ink bg-white px-4 py-2.5 text-sm font-semibold text-ink hover:bg-cardstock"
+                  >
+                    <Download className="h-4 w-4" />
+                    Export w/ Citations
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -415,7 +593,7 @@ export function LetterRoomPage() {
                 <span className="text-sm font-semibold text-evidence">
                   Exported Draft ({exportResult.mode})
                 </span>
-                <span className="font-mono text-xs text-graphite">Saved locally</span>
+                <span className="font-mono text-xs text-graphite">Saved locally · Not sent</span>
               </div>
               {exportResult.readiness_warnings.length > 0 && (
                 <p className="mt-3 text-xs text-ochre">
@@ -423,12 +601,12 @@ export function LetterRoomPage() {
                 </p>
               )}
               <pre className="mt-3 max-h-72 overflow-auto rounded-2xl border border-rule bg-paper p-4 font-sans text-sm leading-relaxed whitespace-pre-wrap text-ink">
-                {`Subject: ${exportResult.subject}\n\n${exportResult.body}\n\n---\nCitations:\n${exportResult.citations_text}`}
+                {`${senderEmail ? `From: ${senderEmail}\n` : ''}${recipientEmail ? `To: ${recipientEmail}\n` : ''}Subject: ${exportResult.subject}\n\n${exportResult.body}\n\n---\nCitations:\n${exportResult.citations_text}`}
               </pre>
             </div>
           )}
 
-          {/* Progressive Disclosure: Candidate-Only SMTP Test Send */}
+          {/* Candidate-Only Preview Send */}
           <details className="rounded-2xl border border-rule bg-cardstock/50 p-5">
             <summary className="flex cursor-pointer items-center justify-between text-sm font-semibold text-ink">
               <span className="inline-flex items-center gap-2">
@@ -446,7 +624,7 @@ export function LetterRoomPage() {
                 <Link to="/identity" className="font-semibold text-vermilion underline">
                   My Profile
                 </Link>{' '}
-                to send yourself an inbox preview.
+                to send yourself an inbox preview. Founder emailing stays disabled for safety.
               </p>
 
               {syntheticDemoOnly ? (
@@ -483,11 +661,11 @@ export function LetterRoomPage() {
           </details>
         </section>
 
-        {/* RIGHT (5 cols): Sticky Fact-Check & Connected Citation Rail */}
+        {/* RIGHT (5 cols): Sticky Fact-Check & Source Evidence Rail */}
         <aside className="min-w-0 space-y-5 lg:sticky lg:top-24 lg:col-span-5">
           <section className="rounded-3xl border border-rule bg-cardstock/55 p-6 shadow-soft">
             <div className="flex items-center justify-between border-b border-rule pb-3">
-              <h2 className="font-serif text-2xl text-ink">Check email facts</h2>
+              <h2 className="font-serif text-xl font-semibold text-ink">Check email facts</h2>
               <span
                 className={`rounded-full px-3 py-0.5 font-mono text-xs font-semibold ${
                   (auditReport?.flagged_claims.length ?? 0) > 0
@@ -503,7 +681,7 @@ export function LetterRoomPage() {
 
             {readiness.readiness_blockers.length > 0 && (
               <div className="mt-4 space-y-1.5 rounded-2xl border border-rule bg-white p-4 text-xs text-ink">
-                <div className="font-semibold text-graphite">Checklist before sending:</div>
+                <div className="font-semibold text-graphite">Checklist:</div>
                 {readiness.readiness_blockers.map((blocker) => (
                   <div key={blocker} className="flex items-start gap-2">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" />
@@ -534,10 +712,10 @@ export function LetterRoomPage() {
             )}
           </section>
 
-          {/* Evidence Thread Rail */}
+          {/* Source Evidence Rail */}
           <section className="rounded-3xl border border-rule bg-white p-6 shadow-soft">
             <div className="flex items-center justify-between border-b border-rule pb-3">
-              <h3 className="font-serif text-2xl text-ink">
+              <h3 className="font-serif text-xl font-semibold text-ink">
                 Sources used ({letter.claim_bindings.length})
               </h3>
             </div>
@@ -629,7 +807,7 @@ export function LetterRoomPage() {
           </section>
 
           <section className="warm-card-glow rounded-3xl border border-ink/15 p-5 shadow-soft">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-vermilion">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-vermilion">
               <ShieldCheck className="h-4 w-4" />
               Final review
             </div>

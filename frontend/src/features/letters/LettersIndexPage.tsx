@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
   EmailReadinessBadge,
+  EmailVerificationBadge,
   LoadingSkeleton,
 } from '../../components/EditorialBadges';
 import { useWorkspace } from '../../hooks/useWorkspace';
@@ -33,15 +34,15 @@ export function LettersIndexPage() {
   const [items, setItems] = useState<LetterListItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedThesisId, setSelectedThesisId] = useState<number | ''>('');
+  const [selectedThesisIds, setSelectedThesisIds] = useState<number[]>([]);
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   useEffect(() => {
-    if (matches.length > 0 && selectedThesisId === '') {
-      setSelectedThesisId(matches[0].thesis_id);
+    if (matches.length > 0 && selectedThesisIds.length === 0) {
+      setSelectedThesisIds([matches[0].thesis_id]);
     }
-  }, [matches, selectedThesisId]);
+  }, [matches, selectedThesisIds.length]);
 
   const loadLetters = useCallback(async () => {
     if (activeCandidateId === null) {
@@ -77,15 +78,29 @@ export function LettersIndexPage() {
     void loadLetters();
   }, [loadLetters]);
 
-  const handleCreateDraft = async () => {
-    if (!selectedThesisId) return;
+  const toggleThesisSelection = (thesisId: number) => {
+    setSelectedThesisIds((prev) =>
+      prev.includes(thesisId) ? prev.filter((id) => id !== thesisId) : [...prev, thesisId],
+    );
+  };
+
+  const handleGenerateSelected = async () => {
+    if (!activeCandidate || selectedThesisIds.length === 0) return;
     setCreating(true);
     setError(null);
     try {
-      const letter = await api.generateLetter(Number(selectedThesisId));
-      navigate(`/letters/${letter.id}`);
+      if (selectedThesisIds.length === 1) {
+        const letter = await api.generateLetter(selectedThesisIds[0]);
+        navigate(`/letters/${letter.id}`);
+        return;
+      }
+      const created = await api.generateBatchLetters(activeCandidate.id, selectedThesisIds);
+      await loadLetters();
+      if (created[0]) {
+        navigate(`/letters/${created[0].id}`);
+      }
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Could not create email draft.');
+      setError(err instanceof ApiError ? err.detail : 'Could not create email draft(s).');
     } finally {
       setCreating(false);
     }
@@ -163,82 +178,146 @@ export function LettersIndexPage() {
           <LoadingSkeleton rows={3} />
         ) : items.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-rule bg-cardstock/35 p-7 text-center text-sm text-graphite">
-            No saved drafts yet. Start one below.
+            No saved drafts yet. Select companies below to generate personalised drafts.
           </div>
         ) : (
           <div className="space-y-2.5">
-            {items.map(({ letter, match }) => (
-              <div
-                key={letter.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-rule bg-white p-5 transition-colors hover:border-vermilion/60 sm:flex-row sm:items-center"
-              >
-                <Link to={`/letters/${letter.id}`} className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="font-serif text-lg font-semibold text-ink">
-                      {match ? `${match.founder.full_name} · ${match.startup.name}` : letter.subject}
-                    </span>
-                    <EmailReadinessBadge status={letter.email_readiness_status} />
-                  </div>
-                  <p className="truncate text-sm text-graphite">{letter.subject}</p>
-                  {letter.updated_at && (
-                    <div className="font-mono text-[11px] text-graphite/80">
-                      Updated {formatUpdatedLabel(letter.updated_at)}
+            {items.map(({ letter, match }) => {
+              const toAddr =
+                letter.recipient_email ??
+                (match?.founder.email_publicly_listed ? match.founder.email : null);
+              return (
+                <div
+                  key={letter.id}
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-rule bg-white p-5 transition-colors hover:border-vermilion/60 sm:flex-row sm:items-center"
+                >
+                  <Link to={`/letters/${letter.id}`} className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-serif text-lg font-semibold text-ink">
+                        {match ? `${match.founder.full_name} · ${match.startup.name}` : letter.subject}
+                      </span>
+                      <EmailReadinessBadge status={letter.email_readiness_status} />
+                      {match && (
+                        <EmailVerificationBadge
+                          email={toAddr}
+                          status={match.founder.email_verification_status}
+                          deliverabilityChecked={match.founder.email_deliverability_checked}
+                        />
+                      )}
                     </div>
-                  )}
-                </Link>
-
-                <div className="flex shrink-0 items-center gap-2">
-                  <Link
-                    to={`/letters/${letter.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-vermilion/10 px-3.5 py-2 text-xs font-semibold text-vermilion transition-colors hover:bg-vermilion hover:text-paper"
-                  >
-                    Review email
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    <p className="truncate text-sm font-medium text-ink/90">{letter.subject}</p>
+                    <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-graphite">
+                      <span>To: {toAddr ?? 'Email not found'}</span>
+                      {letter.updated_at && <span>Updated {formatUpdatedLabel(letter.updated_at)}</span>}
+                    </div>
                   </Link>
-                  {!syntheticDemoOnly && (
-                    <button
-                      type="button"
-                      disabled={deletingId === letter.id}
-                      onClick={() => void handleDeleteDraft(letter.id)}
-                      aria-label={`Remove draft ${letter.id}`}
-                      title="Remove draft"
-                      className="rounded-lg border border-rule p-2 text-graphite transition-colors hover:border-vermilion hover:text-vermilion disabled:opacity-50"
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Link
+                      to={`/letters/${letter.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-vermilion/10 px-3.5 py-2 text-xs font-semibold text-vermilion transition-colors hover:bg-vermilion hover:text-paper"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                      Review email
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                    {!syntheticDemoOnly && (
+                      <button
+                        type="button"
+                        disabled={deletingId === letter.id}
+                        onClick={() => void handleDeleteDraft(letter.id)}
+                        aria-label={`Remove draft ${letter.id}`}
+                        title="Remove draft"
+                        className="rounded-lg border border-rule p-2 text-graphite transition-colors hover:border-vermilion hover:text-vermilion disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* Start a New Draft Below Latest Drafts */}
+      {/* Multi-Company Outreach Generator Below Latest Drafts */}
       <section className="rounded-2xl border border-rule bg-white p-6 shadow-soft">
-        <h2 className="font-serif text-xl font-semibold text-ink">Start a new email draft</h2>
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <select
-            value={selectedThesisId}
-            onChange={(e) => setSelectedThesisId(Number(e.target.value))}
-            className="flex-1 rounded-xl border border-rule bg-paper px-4 py-2.5 text-sm"
-          >
-            {matches.map((m) => (
-              <option key={m.thesis_id} value={m.thesis_id}>
-                {m.founder.full_name} ({m.startup.name}) — Match {m.overall_rank_score.toFixed(1)}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-xl font-semibold text-ink">
+              Start a new email draft
+            </h2>
+            <p className="mt-0.5 text-xs text-graphite">
+              Select one or more recommended founders to generate a separate personalised email for
+              each.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {matches.length >= 3 && (
+              <button
+                type="button"
+                onClick={() => setSelectedThesisIds(matches.slice(0, 3).map((m) => m.thesis_id))}
+                className="rounded-lg border border-rule bg-paper px-3 py-1.5 text-xs font-semibold text-ink hover:border-ink"
+              >
+                Select top 3
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={selectedThesisIds.length === 0 || creating}
+              onClick={() => void handleGenerateSelected()}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-vermilion px-4 py-2 text-xs font-semibold text-paper transition-colors hover:bg-obsidian disabled:opacity-50 sm:text-sm"
+            >
+              <FileEdit className="h-4 w-4" />
+              {creating
+                ? 'Generating…'
+                : selectedThesisIds.length > 1
+                  ? `Generate ${selectedThesisIds.length} drafts`
+                  : 'Review email'}
+            </button>
+          </div>
+        </div>
 
-          <button
-            type="button"
-            disabled={!selectedThesisId || creating}
-            onClick={() => void handleCreateDraft()}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-vermilion px-5 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-obsidian disabled:opacity-50"
-          >
-            <FileEdit className="h-4 w-4" />
-            {creating ? 'Creating…' : 'Review email'}
-          </button>
+        <div className="mt-4 max-h-80 divide-y divide-rule overflow-y-auto rounded-xl border border-rule">
+          {matches.slice(0, 15).map((m) => {
+            const checked = selectedThesisIds.includes(m.thesis_id);
+            return (
+              <label
+                key={m.thesis_id}
+                className={`flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm transition-colors ${
+                  checked ? 'bg-vermilion/[0.04]' : 'hover:bg-paper/60'
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleThesisSelection(m.thesis_id)}
+                    className="h-4 w-4 accent-vermilion"
+                  />
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-ink">
+                      {m.founder.full_name} ·{' '}
+                      <span className="font-medium text-graphite">{m.startup.name}</span>
+                    </div>
+                    <div className="mt-0.5 text-xs text-graphite">
+                      {m.founder.role} · {m.startup.city}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <EmailVerificationBadge
+                    email={m.founder.email_publicly_listed ? m.founder.email : null}
+                    status={m.founder.email_verification_status}
+                    deliverabilityChecked={m.founder.email_deliverability_checked}
+                  />
+                  <span className="font-mono text-xs font-semibold text-ink">
+                    {m.overall_rank_score.toFixed(1)}
+                  </span>
+                </div>
+              </label>
+            );
+          })}
         </div>
       </section>
     </div>

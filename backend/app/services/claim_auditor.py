@@ -34,7 +34,7 @@ NEGATED_HIRING_PATTERNS = (
 )
 
 PURE_SALUTATION_RE = re.compile(
-    r"^(?:hi|hello|hey|dear|thanks|thank\s+you|best|regards|warm\s+regards|sincerely)[,\s.!A-Za-z]{0,35}$",
+    r"^(?:hi|hello|hey|dear|thanks|thank\s+you|best|regards|warm\s+regards|sincerely)[,\s.!A-Za-z\[\]-]{0,90}$",
     re.IGNORECASE,
 )
 
@@ -95,7 +95,8 @@ def split_letter_sentences(body: str) -> list[str]:
                 sentences[-1] = f"{sentences[-1]} {s}"
             else:
                 sentences.append(s)
-    return sentences
+    factual = [s for s in sentences if not PURE_SALUTATION_RE.match(s)]
+    return factual if factual else sentences
 
 
 def _extract_numbers(text: str) -> set[str]:

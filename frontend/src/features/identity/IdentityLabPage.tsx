@@ -135,8 +135,18 @@ export function IdentityLabPage() {
     setTestEmail(activeCandidate.test_email ?? '');
     setTargetIndustries(activeCandidate.target_industries.join(', '));
     setTargetStages(activeCandidate.target_stages.join(', '));
-    setPreferredLocations(activeCandidate.preferred_locations.join(', '));
-    setTechnicalInterests(activeCandidate.technical_interests.join(', '));
+    setPreferredLocations(
+      activeCandidate.preferred_locations.length > 0
+        ? activeCandidate.preferred_locations.join(', ')
+        : activeCandidate.location && !/not specified/i.test(activeCandidate.location)
+          ? activeCandidate.location
+          : '',
+    );
+    setTechnicalInterests(
+      activeCandidate.technical_interests.length > 0
+        ? activeCandidate.technical_interests.join(', ')
+        : activeCandidate.extracted_domain_interests.join(', '),
+    );
     setStatedGoals(activeCandidate.stated_goals.join('\n'));
     setSkillsList(activeCandidate.extracted_skills);
 
@@ -162,8 +172,18 @@ export function IdentityLabPage() {
     setTestEmail(activeCandidate.test_email ?? '');
     setTargetIndustries(activeCandidate.target_industries.join(', '));
     setTargetStages(activeCandidate.target_stages.join(', '));
-    setPreferredLocations(activeCandidate.preferred_locations.join(', '));
-    setTechnicalInterests(activeCandidate.technical_interests.join(', '));
+    setPreferredLocations(
+      activeCandidate.preferred_locations.length > 0
+        ? activeCandidate.preferred_locations.join(', ')
+        : activeCandidate.location && !/not specified/i.test(activeCandidate.location)
+          ? activeCandidate.location
+          : '',
+    );
+    setTechnicalInterests(
+      activeCandidate.technical_interests.length > 0
+        ? activeCandidate.technical_interests.join(', ')
+        : activeCandidate.extracted_domain_interests.join(', '),
+    );
     setStatedGoals(activeCandidate.stated_goals.join('\n'));
     setSkillsList(activeCandidate.extracted_skills);
   }, [activeCandidate]);
@@ -404,6 +424,7 @@ export function IdentityLabPage() {
       }
       setEditingProofId(null);
       await refreshActiveCandidate();
+      await recalculateMatches(activeCandidate.id);
     } catch (err) {
       setLocalError(err instanceof ApiError ? err.detail : 'Failed to update item.');
     }
@@ -415,6 +436,7 @@ export function IdentityLabPage() {
     try {
       await api.confirmProof(activeCandidate.id, proofId, !currentlyConfirmed);
       await refreshActiveCandidate();
+      await recalculateMatches(activeCandidate.id);
     } catch (err) {
       setLocalError(err instanceof ApiError ? err.detail : 'Failed to update confirmation.');
     }
@@ -426,6 +448,7 @@ export function IdentityLabPage() {
     try {
       await api.deleteProof(activeCandidate.id, proofId);
       await refreshActiveCandidate();
+      await recalculateMatches(activeCandidate.id);
     } catch (err) {
       setLocalError(err instanceof ApiError ? err.detail : 'Failed to remove item.');
     }
@@ -455,6 +478,7 @@ export function IdentityLabPage() {
       setNewExternalUrl('');
       setShowAddProof(false);
       await refreshActiveCandidate();
+      await recalculateMatches(activeCandidate.id);
     } catch (err) {
       setLocalError(err instanceof ApiError ? err.detail : 'Failed to add entry.');
     }

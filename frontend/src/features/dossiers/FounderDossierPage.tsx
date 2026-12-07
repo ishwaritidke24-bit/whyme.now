@@ -11,6 +11,7 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
+  EmailVerificationBadge,
   FounderInitialsMonogram,
   LoadingSkeleton,
   ResearchStatusBadge,
@@ -18,13 +19,13 @@ import {
 } from '../../components/EditorialBadges';
 import { useWorkspace } from '../../hooks/useWorkspace';
 import type { ContactThesis, FounderDetail, ScoreBreakdown } from '../../types/api';
-import { getStartupHiringDisplay } from '../../utils/hiring';
+import { getStartupHiringDisplay, rankRolesForCandidate } from '../../utils/hiring';
 
 export function FounderDossierPage() {
   const { id } = useParams<{ id: string }>();
   const founderId = Number(id);
   const navigate = useNavigate();
-  const { activeCandidate, activeCandidateId, matches } = useWorkspace();
+  const { activeCandidate, activeCandidateId, matches, syntheticDemoOnly } = useWorkspace();
 
   const [founder, setFounder] = useState<FounderDetail | null>(null);
   const [thesis, setThesis] = useState<ContactThesis | null>(null);
@@ -34,6 +35,7 @@ export function FounderDossierPage() {
   const [error, setError] = useState<string | null>(null);
   const [regenerating, setRegenerating] = useState(false);
   const [creatingLetter, setCreatingLetter] = useState(false);
+  const [verifyingEmail, setVerifyingEmail] = useState(false);
 
   const loadDossier = useCallback(async () => {
     if (!Number.isFinite(founderId)) {
@@ -107,6 +109,31 @@ export function FounderDossierPage() {
       setError(err instanceof ApiError ? err.detail : 'Failed to open Letter Room.');
     } finally {
       setCreatingLetter(false);
+    }
+  };
+
+  const handleVerifyFounderEmail = async () => {
+    if (!founder) return;
+    setVerifyingEmail(true);
+    setError(null);
+    try {
+      const res = await api.verifyFounderEmail(founder.id);
+      setFounder((prev) =>
+        prev
+          ? {
+              ...prev,
+              email_verification_status: res.email_verification_status,
+              email_verification_score: res.email_verification_score,
+              email_verification_reason: res.email_verification_reason,
+              email_deliverability_checked: res.email_deliverability_checked,
+              email_verified_at: res.checked_at,
+            }
+          : prev,
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : 'Truzelo email check failed.');
+    } finally {
+      setVerifyingEmail(false);
     }
   };
 
@@ -234,11 +261,32 @@ export function FounderDossierPage() {
                 How to reach them
               </div>
               {founder.email && founder.email_publicly_listed ? (
-                <div className="mt-1.5 space-y-1 text-ink">
-                  <p>
-                    Publicly listed address:{' '}
-                    <span className="font-mono text-xs">{founder.email}</span>
-                  </p>
+                <div className="mt-2 space-y-2 text-ink">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-medium text-ink">{founder.email}</span>
+                      <EmailVerificationBadge
+                        email={founder.email}
+                        status={founder.email_verification_status}
+                        deliverabilityChecked={founder.email_deliverability_checked}
+                        score={founder.email_verification_score}
+                      />
+                    </div>
+                    {!syntheticDemoOnly && (
+                      <button
+                        type="button"
+                        disabled={verifyingEmail}
+                        onClick={() => void handleVerifyFounderEmail()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rule bg-white px-2.5 py-1 text-xs font-semibold text-ink hover:border-vermilion hover:text-vermilion disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${verifyingEmail ? 'animate-spin' : ''}`} />
+                        {verifyingEmail ? 'Checking…' : 'Check via Truzelo'}
+                      </button>
+                    )}
+                  </div>
+                  {founder.email_verification_reason && (
+                    <p className="text-xs text-graphite">{founder.email_verification_reason}</p>
+                  )}
                   <p className="text-xs text-graphite">
                     Ownership verified: {founder.founder_ownership_confirmed ? 'Yes' : 'Not confirmed'}
                     {founder.email_source_url && (
@@ -257,10 +305,15 @@ export function FounderDossierPage() {
                   </p>
                 </div>
               ) : (
-                <p className="mt-1.5 text-sm text-graphite">
-                  No direct founder email is publicly listed. We never guess personal emails — use
-                  verified LinkedIn, X, GitHub, or company careers links above.
-                </p>
+                <div className="mt-2 space-y-1">
+                  <span className="inline-block rounded-full border border-rule bg-cardstock px-2.5 py-0.5 text-xs font-medium text-graphite">
+                    Email not found
+                  </span>
+                  <p className="text-xs text-graphite">
+                    No direct founder email is publicly listed. We never guess personal emails — use
+                    verified LinkedIn, X, GitHub, or company careers links above.
+                  </p>
+                </div>
               )}
             </div>
           </section>
@@ -332,7 +385,8 @@ export function FounderDossierPage() {
 
             {(() => {
               const hiring = getStartupHiringDisplay(founder.startup);
-              if (hiring.status === 'open_verified' && hiring.roles.length > 0) {
+              const rankedRoles = rankRolesForCandidate(hiring.roles, activeCandidate);
+              if (hiring.status === 'open_verified' && rankedRoles.length > 0) {
                 return (
                   <div className="mt-6 rounded-2xl border border-evidence/30 bg-evidence/5 p-4">
                     <div className="text-xs font-semibold uppercase tracking-wider text-evidence">
@@ -341,21 +395,28 @@ export function FounderDossierPage() {
                         ? ` · Checked ${founder.startup.hiring_captured_at}`
                         : ''}
                     </div>
-                    <div className="mt-2 space-y-2">
-                      {hiring.roles.map((role, idx) => (
+                    <div className="mt-2.5 space-y-2.5">
+                      {rankedRoles.map((role, idx) => (
                         <div
                           key={`${role.title}-${idx}`}
                           className="flex flex-wrap items-center justify-between gap-2 text-sm"
                         >
-                          <span className="font-semibold text-ink">
-                            {role.title}
-                            {role.location ? ` · ${role.location}` : ''}
-                          </span>
+                          <div className="min-w-0">
+                            <span className="font-semibold text-ink">
+                              {role.title}
+                              {role.location ? ` · ${role.location}` : ''}
+                            </span>
+                            {(role.matchedSkills?.length ?? 0) > 0 && (
+                              <div className="mt-0.5 text-xs text-evidence">
+                                Skill match: {role.matchedSkills!.join(', ')}
+                              </div>
+                            )}
+                          </div>
                           <a
                             href={role.applyUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-vermilion hover:underline"
+                            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-vermilion hover:underline"
                           >
                             Apply <ExternalLink className="h-3.5 w-3.5" />
                           </a>

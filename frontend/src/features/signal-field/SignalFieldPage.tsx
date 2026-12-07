@@ -12,10 +12,14 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
-import { LoadingSkeleton, ResearchStatusBadge } from '../../components/EditorialBadges';
+import {
+  EmailVerificationBadge,
+  LoadingSkeleton,
+  ResearchStatusBadge,
+} from '../../components/EditorialBadges';
 import { useWorkspace } from '../../hooks/useWorkspace';
 import type { RankedFounderMatch, ResearchStatus } from '../../types/api';
-import { getStartupHiringDisplay } from '../../utils/hiring';
+import { getStartupHiringDisplay, rankRolesForCandidate } from '../../utils/hiring';
 import { SignalFieldPlot, type PlottedStartupPoint } from './SignalFieldPlot';
 
 const SECTOR_ACRONYMS = new Map<string, string>([
@@ -296,14 +300,29 @@ export function SignalFieldPage() {
       {/* Header */}
       <header className="flex flex-col gap-4 border-b border-rule pb-6 md:flex-row md:items-end md:justify-between">
         <div className="max-w-2xl">
-          <div className="font-mono text-xs uppercase tracking-[0.18em] text-vermilion">
-            Discover
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs uppercase tracking-[0.18em] text-vermilion">
+              Discover
+            </span>
+            {activeCandidate.is_synthetic_fixture ? (
+              <span className="rounded-full border border-ochre/30 bg-ochre/10 px-2.5 py-0.5 text-[11px] font-semibold text-ochre">
+                Sample Demo Profile · Curated Corpus
+              </span>
+            ) : (
+              <span className="rounded-full border border-evidence/30 bg-evidence/10 px-2.5 py-0.5 text-[11px] font-semibold text-evidence">
+                Matched to Your Profile · Curated Corpus
+              </span>
+            )}
           </div>
           <h1 className="mt-2 font-serif text-4xl font-normal tracking-tight text-ink sm:text-5xl">
             Find founders <span className="italic">worth knowing</span>
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-graphite sm:text-base">
-            Compare startups by how well your skills match and how recent their company news is.
+            Dynamic ranking across {matches.length} curated founders tailored to{' '}
+            <strong className="font-semibold text-ink">
+              {activeCandidate.full_name.replace(/^\[Synthetic Fixture [A-C]\]\s*/i, '')}
+            </strong>
+            .
           </p>
         </div>
 
@@ -553,10 +572,11 @@ export function SignalFieldPage() {
                   </div>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
                     <ResearchStatusBadge status={primaryPreview.research_status} />
-                    {!primaryPreview.founder.email_publicly_listed &&
-                      !primaryPreview.founder.email && (
-                        <span className="text-xs text-graphite">No public founder email</span>
-                      )}
+                    <EmailVerificationBadge
+                      email={primaryPreview.founder.email}
+                      status={primaryPreview.founder.email_verification_status}
+                      deliverabilityChecked={primaryPreview.founder.email_deliverability_checked}
+                    />
                   </div>
                 </div>
 
@@ -598,13 +618,17 @@ export function SignalFieldPage() {
 
                 {(() => {
                   const hiring = getStartupHiringDisplay(primaryPreview.startup);
-                  if (hiring.status === 'open_verified' && hiring.roles.length > 0) {
+                  const rankedRoles = rankRolesForCandidate(hiring.roles, activeCandidate);
+                  if (hiring.status === 'open_verified' && rankedRoles.length > 0) {
                     return (
                       <div className="space-y-1.5 border-t border-rule pt-3">
                         <div className="text-[11px] font-semibold uppercase tracking-wider text-evidence">
                           Verified openings
+                          {primaryPreview.startup.hiring_captured_at
+                            ? ` · Checked ${primaryPreview.startup.hiring_captured_at}`
+                            : ''}
                         </div>
-                        {hiring.roles.slice(0, 2).map((role, idx) => (
+                        {rankedRoles.slice(0, 2).map((role, idx) => (
                           <div
                             key={`${role.title}-${idx}`}
                             className="flex items-baseline justify-between gap-2 text-xs"

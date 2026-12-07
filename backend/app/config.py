@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     """Application settings supporting SQLite locally and PostgreSQL in deployment."""
 
     model_config = SettingsConfigDict(
-        env_file=str(PROJECT_ROOT / ".env"),
+        env_file=(str(PROJECT_ROOT / ".env"), str(BACKEND_DIR / ".env")),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     smtp_password: Optional[str] = None
     smtp_use_tls: bool = True
     smtp_from_email: Optional[str] = None
+
+    # Optional Truzelo verification API key (server-side only; never exposed to clients)
+    truzelo_api_key: Optional[str] = None
+    truzelo_base_url: str = "https://truzelo.com"
 
 
 settings = Settings()

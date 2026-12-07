@@ -62,6 +62,10 @@ class FounderSummarySchema(BaseModel):
     email_publicly_listed: bool
     email_source_url: Optional[str]
     email_deliverability_checked: str
+    email_verification_status: str = "not_found"
+    email_verification_score: Optional[int] = None
+    email_verification_reason: Optional[str] = None
+    email_verified_at: Optional[datetime] = None
     founder_ownership_confirmed: bool
     linkedin_url: Optional[str]
     x_url: Optional[str]
@@ -96,7 +100,13 @@ class StartupSummarySchema(BaseModel):
     @computed_field
     @property
     def hiring_status(self) -> str:
-        if self.is_explicitly_hiring and (self.hiring_role_records or self.listed_hiring_roles):
+        active_records = [
+            r for r in (self.hiring_role_records or [])
+            if isinstance(r, dict)
+            and str(r.get("hiring_status") or "open_verified").lower()
+            not in {"closed_or_removed", "unverified_external_listing"}
+        ]
+        if self.is_explicitly_hiring and (active_records or self.listed_hiring_roles):
             return "open_verified"
         if not self.is_explicitly_hiring and self.hiring_source_url:
             return "general_application_invited"
@@ -213,6 +223,8 @@ class OutreachLetterResponse(BaseModel):
     id: int
     thesis_id: int
     recommended_channel: str
+    sender_email: Optional[str] = None
+    recipient_email: Optional[str] = None
     subject: str
     body: str
     claim_bindings: list[dict[str, Any]]
@@ -224,9 +236,26 @@ class OutreachLetterResponse(BaseModel):
 
 
 class LetterEditRequest(BaseModel):
+    sender_email: Optional[str] = Field(default=None, max_length=255)
+    recipient_email: Optional[str] = Field(default=None, max_length=255)
     subject: Optional[str] = Field(default=None, max_length=240)
     body: Optional[str] = Field(default=None, max_length=8000)
     recommended_channel: Optional[str] = Field(default=None, max_length=40)
+
+
+class BatchLetterCreateRequest(BaseModel):
+    thesis_ids: list[int] = Field(..., min_length=1, max_length=15)
+
+
+class FounderEmailVerificationResponse(BaseModel):
+    founder_id: int
+    email: Optional[str]
+    email_source_url: Optional[str]
+    email_verification_status: str
+    email_verification_score: Optional[int]
+    email_verification_reason: Optional[str]
+    email_deliverability_checked: str
+    checked_at: datetime
 
 
 class ClaimBindRequest(BaseModel):

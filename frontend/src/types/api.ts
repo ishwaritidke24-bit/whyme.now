@@ -145,6 +145,10 @@ export interface FounderSummary {
   email_publicly_listed: boolean;
   email_source_url: string | null;
   email_deliverability_checked: string;
+  email_verification_status?: string;
+  email_verification_score?: number | null;
+  email_verification_reason?: string | null;
+  email_verified_at?: string | null;
   founder_ownership_confirmed: boolean;
   linkedin_url: string | null;
   x_url: string | null;
@@ -299,6 +303,8 @@ export interface OutreachLetter {
   id: number;
   thesis_id: number;
   recommended_channel: string;
+  sender_email?: string | null;
+  recipient_email?: string | null;
   subject: string;
   body: string;
   claim_bindings: ClaimBinding[];
@@ -307,6 +313,17 @@ export interface OutreachLetter {
   human_reviewed_at: string | null;
   email_readiness_status: EmailReadinessStatus;
   updated_at: string;
+}
+
+export interface FounderEmailVerificationResponse {
+  founder_id: number;
+  email: string | null;
+  email_source_url: string | null;
+  email_verification_status: string;
+  email_verification_score: number | null;
+  email_verification_reason: string | null;
+  email_deliverability_checked: string;
+  checked_at: string;
 }
 
 export interface AuditReport {
