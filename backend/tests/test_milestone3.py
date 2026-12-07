@@ -745,3 +745,28 @@ def test_otp_hashing_expiry_one_time_use_and_rate_limiting(m3_env) -> None:
     # 4. 4th OTP request within the 15-min window hits request rate limit (429)
     req4 = client.post(f"/api/candidates/{cand_a_id}/test-email/request-verification")
     assert req4.status_code == 429
+
+
+def test_list_and_delete_candidate_letters(m3_env) -> None:
+    client, _app, _SessionTesting, fixture_ids = m3_env
+    cand_a_id = fixture_ids[0]
+    matches = client.post(
+        f"/api/candidates/{cand_a_id}/matches/calculate",
+        json={"reference_date": FIXED_REF_DATE.isoformat()},
+    ).json()
+    thesis_id = matches[0]["thesis_id"]
+
+    older = client.post(f"/api/theses/{thesis_id}/letters").json()
+    newer = client.post(f"/api/theses/{thesis_id}/letters").json()
+
+    listed = client.get(f"/api/candidates/{cand_a_id}/letters")
+    assert listed.status_code == 200
+    rows = listed.json()
+    assert [r["id"] for r in rows[:2]] == [newer["id"], older["id"]]
+
+    deleted = client.delete(f"/api/letters/{older['id']}")
+    assert deleted.status_code == 204
+    assert client.get(f"/api/letters/{older['id']}").status_code == 404
+    remaining_ids = [r["id"] for r in client.get(f"/api/candidates/{cand_a_id}/letters").json()]
+    assert newer["id"] in remaining_ids
+    assert older["id"] not in remaining_ids

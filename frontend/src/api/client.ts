@@ -253,9 +253,13 @@ export const api = {
     }),
 
   // Letter Room
+  listCandidateLetters: (candidateId: number) =>
+    request<OutreachLetter[]>(`/api/candidates/${candidateId}/letters`),
   generateLetter: (thesisId: number) =>
     request<OutreachLetter>(`/api/theses/${thesisId}/letters`, { method: 'POST' }),
   getLetter: (letterId: number) => request<OutreachLetter>(`/api/letters/${letterId}`),
+  deleteLetter: (letterId: number) =>
+    request<void>(`/api/letters/${letterId}`, { method: 'DELETE' }),
   editLetter: (
     letterId: number,
     payload: Partial<{ subject: string; body: string; recommended_channel: string }>,

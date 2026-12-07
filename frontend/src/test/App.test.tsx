@@ -441,6 +441,16 @@ function installMockFetch(overrides?: {
           score_breakdown: MOCK_THESIS_101.score_breakdown,
         });
       }
+      if (url.endsWith('/api/candidates/1/letters') && method === 'GET') {
+        return ok([
+          { ...currentLetter, id: 10, thesis_id: 101, subject: 'Old Sarvam Draft', updated_at: '2026-12-05T09:00:00Z' },
+          { ...currentLetter, id: 1, thesis_id: 101, subject: 'Latest Sarvam Draft', updated_at: '2026-12-07T12:00:00Z' },
+          { ...currentLetter, id: 2, thesis_id: 102, subject: 'Hoppscotch Draft', updated_at: '2026-12-06T12:00:00Z' },
+        ]);
+      }
+      if (url.endsWith('/api/letters/1') && method === 'DELETE') {
+        return ok(undefined, 204);
+      }
       if (url.endsWith('/api/letters/1') && method === 'GET') {
         return ok(currentLetter);
       }
@@ -764,6 +774,38 @@ describe('WHYME.NOW Editorial Frontend', () => {
       expect(
         screen.getByText('Scheduled 15-min technical chat on inference latency.'),
       ).toBeInTheDocument();
+    });
+  });
+
+  it('renders Email Drafts with latest drafts at top, removes old duplicates, and deletes drafts', async () => {
+    installMockFetch();
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/letters']}>
+        <WorkspaceProvider>
+          <AppRoutes />
+        </WorkspaceProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Latest drafts \(2\)/i })).toBeInTheDocument();
+    });
+
+    // Keeps only latest draft per founder (removes old duplicate "Old Sarvam Draft")
+    expect(screen.queryByText('Old Sarvam Draft')).not.toBeInTheDocument();
+    expect(screen.getByText('Latest Sarvam Draft')).toBeInTheDocument();
+    expect(screen.getByText('Hoppscotch Draft')).toBeInTheDocument();
+
+    // Latest drafts section renders above "Start a new email draft"
+    const latestHeading = screen.getByRole('heading', { name: /Latest drafts \(2\)/i });
+    const startHeading = screen.getByRole('heading', { name: /Start a new email draft/i });
+    expect(latestHeading.compareDocumentPosition(startHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: /Remove draft 1$/i }));
+    await waitFor(() => {
+      expect(screen.queryByText('Latest Sarvam Draft')).not.toBeInTheDocument();
     });
   });
 });

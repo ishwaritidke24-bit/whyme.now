@@ -15,9 +15,9 @@ export default {
         ochre: '#A6681B',
       },
       fontFamily: {
-        serif: ['"Instrument Serif"', 'Georgia', 'serif'],
-        wordmark: ['"Fraunces"', '"Instrument Serif"', 'Georgia', 'serif'],
-        sans: ['"Manrope"', 'system-ui', 'sans-serif'],
+        serif: ['"Plus Jakarta Sans"', '"Inter"', 'system-ui', 'sans-serif'],
+        wordmark: ['"Plus Jakarta Sans"', '"Inter"', 'system-ui', 'sans-serif'],
+        sans: ['"Inter"', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
       boxShadow: {

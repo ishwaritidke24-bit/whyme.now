@@ -348,10 +348,37 @@ def generate_outreach_letter(thesis_id: int, db: Session = Depends(get_db)) -> O
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
+@router.get("/candidates/{candidate_id}/letters", response_model=list[OutreachLetterResponse])
+def list_candidate_letters(candidate_id: int, db: Session = Depends(get_db)) -> list[OutreachLetter]:
+    candidate = db.get(CandidateProfile, candidate_id)
+    if candidate is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate profile not found.")
+    _assert_candidate_demo_allowed(candidate)
+    stmt = (
+        select(OutreachLetter)
+        .join(ContactThesis, OutreachLetter.thesis_id == ContactThesis.id)
+        .where(ContactThesis.candidate_id == candidate_id)
+        .order_by(OutreachLetter.updated_at.desc(), OutreachLetter.id.desc())
+    )
+    return list(db.scalars(stmt).all())
+
+
 @router.get("/letters/{letter_id}", response_model=OutreachLetterResponse)
 def get_outreach_letter(letter_id: int, db: Session = Depends(get_db)) -> OutreachLetter:
     letter, _ = _load_letter_with_thesis_or_404(db, letter_id)
     return letter
+
+
+@router.delete("/letters/{letter_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_outreach_letter(letter_id: int, db: Session = Depends(get_db)) -> None:
+    if settings.synthetic_demo_only:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Draft deletion is disabled in public synthetic-only demo mode.",
+        )
+    letter, _ = _load_letter_with_thesis_or_404(db, letter_id)
+    db.delete(letter)
+    db.commit()
 
 
 @router.patch("/letters/{letter_id}", response_model=OutreachLetterResponse)
