@@ -62,61 +62,102 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [loadingMatches, setLoadingMatches] = useState<boolean>(false);
   const [syntheticDemoOnly, setSyntheticDemoOnly] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const inFlightMatchesRef = useRef<Map<number, Promise<RankedFounderMatch[]>>>(new Map());
+  const inFlightMatchesRef = useRef<Map<string, Promise<RankedFounderMatch[]>>>(new Map());
+  const selectionSeqRef = useRef<number>(0);
+  const activeCandidateIdRef = useRef<number | null>(activeCandidateId);
 
   const clearError = useCallback(() => setError(null), []);
 
-  const loadMatchesFor = useCallback(async (candidateId: number) => {
-    const existingPromise = inFlightMatchesRef.current.get(candidateId);
-    if (existingPromise) {
-      return existingPromise;
-    }
-
-    const work = (async () => {
-      setLoadingMatches(true);
-      try {
-        let existing = await api.listRankedFounders(candidateId);
-        if (existing.length === 0) {
-          existing = await api.calculateMatches(candidateId);
-        }
-        setMatches(existing);
-        return existing;
-      } catch (err) {
-        const msg = err instanceof ApiError ? err.detail : 'Failed to load ranked founder matches.';
-        setError(msg);
-        return [];
-      } finally {
-        inFlightMatchesRef.current.delete(candidateId);
-        setLoadingMatches(false);
+  const loadMatchesFor = useCallback(
+    async (candidateId: number, options?: { forceRecalculate?: boolean; seq?: number }) => {
+      const forceRecalculate = options?.forceRecalculate ?? true;
+      const seq = options?.seq;
+      const cacheKey = `${candidateId}:${forceRecalculate ? 'calc' : 'list'}`;
+      const existingPromise = inFlightMatchesRef.current.get(cacheKey);
+      if (existingPromise) {
+        return existingPromise;
       }
-    })();
 
-    inFlightMatchesRef.current.set(candidateId, work);
-    return work;
-  }, []);
+      const work = (async () => {
+        setLoadingMatches(true);
+        try {
+          let calculated: RankedFounderMatch[];
+          if (forceRecalculate) {
+            calculated = await api.calculateMatches(candidateId);
+          } else {
+            calculated = await api.listRankedFounders(candidateId);
+            if (calculated.length === 0) {
+              calculated = await api.calculateMatches(candidateId);
+            }
+          }
+          if (seq !== undefined && seq !== selectionSeqRef.current) {
+            return [];
+          }
+          if (activeCandidateIdRef.current !== null && activeCandidateIdRef.current !== candidateId) {
+            return [];
+          }
+          setMatches(calculated);
+          return calculated;
+        } catch (err) {
+          if (seq === undefined || seq === selectionSeqRef.current) {
+            setMatches([]);
+            const msg =
+              err instanceof ApiError ? err.detail : 'Failed to calculate ranked founder matches.';
+            setError(msg);
+          }
+          return [];
+        } finally {
+          inFlightMatchesRef.current.delete(cacheKey);
+          if (seq === undefined || seq === selectionSeqRef.current) {
+            setLoadingMatches(false);
+          }
+        }
+      })();
+
+      inFlightMatchesRef.current.set(cacheKey, work);
+      return work;
+    },
+    [],
+  );
 
   const selectCandidate = useCallback(
     async (id: number | null) => {
+      const seq = ++selectionSeqRef.current;
+      // Clear stale results from the previously selected candidate immediately
+      setMatches([]);
+      setError(null);
+
       if (id === null) {
+        activeCandidateIdRef.current = null;
         setActiveCandidateId(null);
         setActiveCandidate(null);
-        setMatches([]);
+        setLoadingProfile(false);
+        setLoadingMatches(false);
         window.localStorage.removeItem(STORAGE_KEY);
         return;
       }
+
       setLoadingProfile(true);
-      setError(null);
+      setLoadingMatches(true);
       try {
         const profile = await api.getCandidate(id);
+        if (seq !== selectionSeqRef.current) return;
+        activeCandidateIdRef.current = id;
         setActiveCandidateId(id);
         setActiveCandidate(profile);
         window.localStorage.setItem(STORAGE_KEY, String(id));
-        await loadMatchesFor(id);
+        await loadMatchesFor(id, { forceRecalculate: true, seq });
       } catch (err) {
-        const msg = err instanceof ApiError ? err.detail : 'Failed to load candidate profile.';
-        setError(msg);
+        if (seq === selectionSeqRef.current) {
+          setMatches([]);
+          const msg = err instanceof ApiError ? err.detail : 'Failed to load candidate profile.';
+          setError(msg);
+        }
       } finally {
-        setLoadingProfile(false);
+        if (seq === selectionSeqRef.current) {
+          setLoadingProfile(false);
+          setLoadingMatches(false);
+        }
       }
     },
     [loadMatchesFor],
@@ -124,7 +165,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const refreshAll = useCallback(
     async (preferredId?: number | null) => {
+      const seq = ++selectionSeqRef.current;
       setLoadingProfile(true);
+      setLoadingMatches(true);
+      setMatches([]);
       setError(null);
       try {
         const [candList, startupList, healthRes] = await Promise.all([
@@ -135,6 +179,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             .then((h) => Boolean((h as { synthetic_demo_only?: boolean }).synthetic_demo_only))
             .catch(() => false),
         ]);
+        if (seq !== selectionSeqRef.current) return;
+
         setCandidates(candList);
         setStartups(startupList);
         setSyntheticDemoOnly(healthRes);
@@ -142,70 +188,90 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         let targetId: number | null = null;
         if (preferredId !== undefined) {
           targetId = preferredId;
-        } else if (activeCandidateId && candList.some((c) => c.id === activeCandidateId)) {
-          targetId = activeCandidateId;
+        } else if (
+          activeCandidateIdRef.current &&
+          candList.some((c) => c.id === activeCandidateIdRef.current)
+        ) {
+          targetId = activeCandidateIdRef.current;
         } else {
           targetId = pickDefaultCandidate(candList)?.id ?? null;
         }
 
         if (targetId !== null) {
           const profile = await api.getCandidate(targetId);
+          if (seq !== selectionSeqRef.current) return;
+          activeCandidateIdRef.current = targetId;
           setActiveCandidateId(targetId);
           setActiveCandidate(profile);
           window.localStorage.setItem(STORAGE_KEY, String(targetId));
-          await loadMatchesFor(targetId);
+          await loadMatchesFor(targetId, { forceRecalculate: true, seq });
         } else {
+          activeCandidateIdRef.current = null;
           setActiveCandidateId(null);
           setActiveCandidate(null);
           setMatches([]);
           window.localStorage.removeItem(STORAGE_KEY);
         }
       } catch (err) {
-        const msg = err instanceof ApiError ? err.detail : 'Unable to reach WHYME.NOW backend API.';
-        setError(msg);
+        if (seq === selectionSeqRef.current) {
+          setMatches([]);
+          const msg = err instanceof ApiError ? err.detail : 'Unable to reach WHYME.NOW backend API.';
+          setError(msg);
+        }
       } finally {
-        setLoadingProfile(false);
+        if (seq === selectionSeqRef.current) {
+          setLoadingProfile(false);
+          setLoadingMatches(false);
+        }
       }
     },
-    [activeCandidateId, loadMatchesFor],
+    [loadMatchesFor],
   );
 
   const refreshActiveCandidate = useCallback(async () => {
-    if (activeCandidateId === null) return;
+    const targetId = activeCandidateIdRef.current;
+    if (targetId === null) return;
     try {
       const [candList, profile] = await Promise.all([
         api.listCandidates(),
-        api.getCandidate(activeCandidateId),
+        api.getCandidate(targetId),
       ]);
+      if (activeCandidateIdRef.current !== targetId) return;
       setCandidates(candList);
       setActiveCandidate(profile);
     } catch (err) {
       const msg = err instanceof ApiError ? err.detail : 'Failed to refresh candidate profile.';
       setError(msg);
     }
-  }, [activeCandidateId]);
+  }, []);
 
   const recalculateMatches = useCallback(
     async (candidateId?: number, referenceDate?: string) => {
-      const targetId = candidateId ?? activeCandidateId;
+      const targetId = candidateId ?? activeCandidateIdRef.current;
       if (targetId === null) return [];
+      const seq = selectionSeqRef.current;
       setLoadingMatches(true);
       setError(null);
       try {
         const recalculated = await api.calculateMatches(targetId, referenceDate);
-        if (targetId === activeCandidateId) {
+        if (seq === selectionSeqRef.current && targetId === activeCandidateIdRef.current) {
           setMatches(recalculated);
         }
         return recalculated;
       } catch (err) {
+        if (targetId === activeCandidateIdRef.current) {
+          setMatches([]);
+        }
         const msg = err instanceof ApiError ? err.detail : 'Failed to recalculate matches.';
         setError(msg);
         return [];
       } finally {
-        setLoadingMatches(false);
+        if (seq === selectionSeqRef.current) {
+          setLoadingMatches(false);
+        }
       }
     },
-    [activeCandidateId],
+    [],
   );
 
   const loadSyntheticFixtures = useCallback(async () => {

@@ -225,6 +225,13 @@ export function SignalFieldPage() {
   }, [filteredMatches, selectedStartupId]);
 
   useEffect(() => {
+    setSelectedStartupId(null);
+    setPinnedThesisId(null);
+    setListOnlySelected(false);
+    setActionError(null);
+  }, [activeCandidate?.id]);
+
+  useEffect(() => {
     if (
       selectedStartupId !== null &&
       !filteredMatches.some((m) => m.startup.id === selectedStartupId)

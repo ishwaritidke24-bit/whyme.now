@@ -40,10 +40,8 @@ export function LettersIndexPage() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   useEffect(() => {
-    if (matches.length > 0 && selectedThesisIds.length === 0) {
-      setSelectedThesisIds([matches[0].thesis_id]);
-    }
-  }, [matches, selectedThesisIds.length]);
+    setSelectedThesisIds(matches.length > 0 ? [matches[0].thesis_id] : []);
+  }, [activeCandidateId, matches]);
 
   const loadLetters = useCallback(async () => {
     if (activeCandidateId === null) {

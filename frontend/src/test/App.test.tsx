@@ -241,6 +241,8 @@ const MOCK_MATCHES_B: RankedFounderMatch[] = [
     why_now_score: 0.0,
     contribution_potential: 77.47,
     overall_rank_score: 51.4,
+    why_them_summary: 'Hoppscotch (Developer Tools & APIs, Seed) aligns with TypeScript and API developer experience.',
+    why_me_summary: "Candidate proof 'OpenAPI Schema Diff & Collection Runner' (oss, candidate_confirmed) aligns via typescript, graphql.",
   },
   {
     ...MOCK_MATCHES_A[0],
@@ -251,6 +253,8 @@ const MOCK_MATCHES_B: RankedFounderMatch[] = [
     why_now_score: 64.97,
     contribution_potential: 22.0,
     overall_rank_score: 33.49,
+    why_them_summary: 'Sarvam AI has lighter overlap with frontend developer tools.',
+    why_me_summary: 'No matching concrete proofs for AI inference stack.',
   },
 ];
 
@@ -334,7 +338,9 @@ const MOCK_LETTER_1: OutreachLetter = {
 function installMockFetch(overrides?: {
   onPatchLetter?: (bodyText: string) => OutreachLetter;
   events?: RelationshipEvent[];
+  failMatchCalcForCandidate?: number;
 }) {
+  const fetchCalls: Array<{ method: string; url: string }> = [];
   const eventsList: RelationshipEvent[] = overrides?.events ?? [
     {
       id: 1,
@@ -350,11 +356,20 @@ function installMockFetch(overrides?: {
   ];
   let currentLetter = { ...MOCK_LETTER_1 };
 
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      const method = (init?.method ?? 'GET').toUpperCase();
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = (init?.method ?? 'GET').toUpperCase();
+    fetchCalls.push({ method, url });
+
+    if (
+      overrides?.failMatchCalcForCandidate &&
+      url.endsWith(`/api/candidates/${overrides.failMatchCalcForCandidate}/matches/calculate`)
+    ) {
+      return new Response(JSON.stringify({ detail: 'Simulated match calculation error' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
 
       const ok = (data: unknown, status = 200) =>
         new Response(JSON.stringify(data), {
@@ -551,8 +566,9 @@ function installMockFetch(overrides?: {
       }
 
       return ok({});
-    }),
-  );
+    });
+  vi.stubGlobal('fetch', fetchMock);
+  return { fetchCalls };
 }
 
 describe('WHYME.NOW Editorial Frontend', () => {
@@ -603,7 +619,7 @@ describe('WHYME.NOW Editorial Frontend', () => {
   });
 
   it('renders Signal Field with Discover sub-nav, score guide, and candidate switching', async () => {
-    installMockFetch();
+    const { fetchCalls } = installMockFetch();
     const user = userEvent.setup();
 
     render(
@@ -624,17 +640,37 @@ describe('WHYME.NOW Editorial Frontend', () => {
       ).toBeInTheDocument();
     });
     expect(screen.getAllByText('Dr. Vivek Raghavan').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('77.5').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/FastAPI Quantized LLM Inference Proxy/i).length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('button', { name: /How scores work/i }));
     expect(screen.getByText(/Vertical Axis · How well you could contribute/i)).toBeInTheDocument();
 
-    // Switch candidate to Fixture B via Profile dropdown and verify ranking updates from backend
+    // Switch candidate to Profile B (Diya Nair) and verify fresh calculation + swapped scores/explanations
     await user.click(screen.getByRole('button', { name: 'Switch active profile' }));
     await user.click(screen.getByRole('option', { name: /Diya Nair/i }));
 
     await waitFor(() => {
       expect(screen.getAllByText('51.4').length).toBeGreaterThan(0);
     });
+    expect(
+      screen.getAllByText(/OpenAPI Schema Diff & Collection Runner/i).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText('77.5')).not.toBeInTheDocument();
+    expect(
+      fetchCalls.some(
+        (c) => c.method === 'POST' && c.url.endsWith('/api/candidates/2/matches/calculate'),
+      ),
+    ).toBe(true);
+
+    // Switch back to Profile A (Aarav Kulkarni) and verify Profile A's scores & proof explanations return
+    await user.click(screen.getByRole('button', { name: 'Switch active profile' }));
+    await user.click(screen.getByRole('option', { name: /Aarav Kulkarni/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('77.5').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText('51.4')).not.toBeInTheDocument();
 
     // Remove Aarav Kulkarni from the dropdown list via the dustbin button
     await user.click(screen.getByRole('button', { name: 'Switch active profile' }));
@@ -642,6 +678,32 @@ describe('WHYME.NOW Editorial Frontend', () => {
     await waitFor(() => {
       expect(screen.queryByRole('option', { name: /Aarav Kulkarni/i })).not.toBeInTheDocument();
     });
+  });
+
+  it('clears previous candidate matches instead of showing stale results if recalculation fails on switch', async () => {
+    installMockFetch({ failMatchCalcForCandidate: 2 });
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/field']}>
+        <WorkspaceProvider>
+          <AppRoutes />
+        </WorkspaceProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('77.5').length).toBeGreaterThan(0);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Switch active profile' }));
+    await user.click(screen.getByRole('option', { name: /Diya Nair/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Simulated match calculation error/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText('77.5')).not.toBeInTheDocument();
+    expect(screen.queryByText(/FastAPI Quantized LLM Inference Proxy/i)).not.toBeInTheDocument();
   });
 
   it('pins a ranked match to display concise Selected Opportunity details without raw update lines', async () => {

@@ -32,10 +32,8 @@ export function RelationshipLogPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (matches.length > 0 && selectedThesisId === '') {
-      setSelectedThesisId(matches[0].thesis_id);
-    }
-  }, [matches, selectedThesisId]);
+    setSelectedThesisId(matches.length > 0 ? matches[0].thesis_id : '');
+  }, [activeCandidateId, matches]);
 
   const loadLog = useCallback(async () => {
     if (activeCandidateId === null) {

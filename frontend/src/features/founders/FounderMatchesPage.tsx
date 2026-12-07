@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ExternalLink, Search, SlidersHorizontal } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
@@ -49,6 +49,11 @@ export function FounderMatchesPage() {
   const [verifyingFounderId, setVerifyingFounderId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  useEffect(() => {
+    setSelectedThesisIds([]);
+    setActionError(null);
+  }, [activeCandidate?.id]);
+
   const sectors = useMemo(
     () => Array.from(new Set(matches.map((m) => m.startup.sector))).sort(),
     [matches],
@@ -76,7 +81,7 @@ export function FounderMatchesPage() {
       if (sortBy === 'why_me') return b.why_me_score - a.why_me_score;
       if (sortBy === 'why_now') return b.why_now_score - a.why_now_score;
       if (sortBy === 'why_them') return b.why_them_score - a.why_them_score;
-      return b.overall_rank_score - a.overall_rank_score;
+      return 0;
     });
   }, [matches, search, sector, stage, hiringOnly, emailOnly, sortBy]);
 
