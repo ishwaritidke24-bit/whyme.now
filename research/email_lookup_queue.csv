@@ -1,0 +1,11 @@
+first_name,last_name,company_name,company_domain,founder_profile_url,company_source_url,publicly_listed_email,lookup_status
+Soham,Ganatra,Composio,composio.dev,https://www.linkedin.com/in/soham-ganatra/,https://www.elevationcapital.com/portfolio/composio,,not_found_publicly
+Karan,Vaidya,Composio,composio.dev,https://www.linkedin.com/in/kaavee315/,https://kvaidya.com/,karan@composio.dev,found_publicly_verified_truzelo
+Joydeep,Sen Sarma,ClearFeed,clearfeed.ai,https://www.linkedin.com/in/joydeeps/,https://clearfeed.ai/about,,not_found_publicly
+Lalit,Indoria,ClearFeed,clearfeed.ai,https://www.linkedin.com/in/lalitindoria/,https://github.com/lalitindoria,lalit@clearfeed.ai,found_publicly_verified_truzelo
+Nikunj,Bajaj,TrueFoundry,truefoundry.com,https://www.linkedin.com/in/nikunj-bajaj-10476824/,https://www.truefoundry.com/about,,not_found_publicly
+Abhishek,Choudhary,TrueFoundry,truefoundry.com,https://www.linkedin.com/in/abhishekch123/,https://github.com/truefoundry/trueforge,abhishek@truefoundry.com,found_publicly_verified_truzelo
+Vaibhavi,Gangwar,Maxim AI (Bifrost),getmaxim.ai,https://www.linkedin.com/in/vaibhavi-gangwar/,https://www.elevationcapital.com/portfolio/maxim,,not_found_publicly
+Akshay,Deo,Maxim AI (Bifrost),getmaxim.ai,https://www.linkedin.com/in/akshaymdeo/?originalSubdomain=in,https://www.getmaxim.ai/privacy-policy,akshay@getmaxim.ai,found_publicly_verified_truzelo
+Maitreya,Wagh,Bolna,bolna.ai,https://www.linkedin.com/in/maitreya-wagh/,https://www.ycombinator.com/companies/bolna-ai,,not_found_publicly
+Prateek,Sachan,Bolna,bolna.ai,https://www.linkedin.com/in/prateeksachan,https://pypi.org/pypi/bolna/json,ps@prateeksachan.com,found_publicly_verified_truzelo

@@ -1,16 +1,24 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, ExternalLink, Search } from 'lucide-react';
+import { ArrowRight, ExternalLink, Search, SlidersHorizontal } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
-  FounderInitialsMonogram,
   LoadingSkeleton,
   ResearchStatusBadge,
-  WarningChip,
 } from '../../components/EditorialBadges';
 import { useWorkspace } from '../../hooks/useWorkspace';
+import type { RankedFounderMatch } from '../../types/api';
+import { getStartupHiringDisplay } from '../../utils/hiring';
 
 type SortKey = 'overall' | 'why_me' | 'why_now' | 'why_them';
+
+function shortMatchReason(match: RankedFounderMatch): string {
+  const me = match.why_me_summary?.trim() ?? '';
+  if (me && !/^no matching/i.test(me)) {
+    return me;
+  }
+  return match.why_them_summary?.trim() || 'Matches your startup interests.';
+}
 
 export function FounderMatchesPage() {
   const { activeCandidate, matches, loadingMatches, loadingProfile } = useWorkspace();
@@ -22,6 +30,7 @@ export function FounderMatchesPage() {
   const [hiringOnly, setHiringOnly] = useState(false);
   const [emailOnly, setEmailOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>('overall');
+  const [showFilters, setShowFilters] = useState(false);
   const [draftingThesisId, setDraftingThesisId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -42,7 +51,7 @@ export function FounderMatchesPage() {
       if (hiringOnly && !m.startup.is_explicitly_hiring) return false;
       if (emailOnly && !m.founder.email_publicly_listed) return false;
       if (q) {
-        const hay = `${m.founder.full_name} ${m.founder.role} ${m.founder.bio_summary} ${m.founder.background_tags.join(' ')} ${m.startup.name} ${m.startup.sector}`.toLowerCase();
+        const hay = `${m.founder.full_name} ${m.founder.role} ${m.startup.name} ${m.startup.sector}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -63,7 +72,7 @@ export function FounderMatchesPage() {
       const letter = await api.generateLetter(thesisId);
       navigate(`/letters/${letter.id}`);
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.detail : 'Failed to prepare introduction.');
+      setActionError(err instanceof ApiError ? err.detail : 'Could not open email draft.');
     } finally {
       setDraftingThesisId(null);
     }
@@ -75,241 +84,263 @@ export function FounderMatchesPage() {
 
   if (!activeCandidate) {
     return (
-      <div className="mx-auto max-w-xl rounded-3xl border border-rule bg-white p-10 text-center shadow-soft">
-        <h1 className="font-serif text-3xl text-ink">No Profile Selected</h1>
-        <p className="mt-3 text-base text-graphite">
-          Upload your resume or pick a sample profile in My Profile to discover ranked Indian
-          startup founders.
+      <div className="mx-auto max-w-xl rounded-2xl border border-rule bg-white p-10 text-center shadow-soft">
+        <h1 className="font-serif text-3xl text-ink">Add your profile first</h1>
+        <p className="mt-2.5 text-sm text-graphite sm:text-base">
+          Upload your resume in My Profile to see founders matched to your background.
         </p>
         <Link
-          to="/identity"
-          className="mt-6 inline-block rounded-full bg-vermilion px-7 py-3 text-sm font-semibold text-paper hover:bg-ink"
+          to="/identity?start=upload"
+          className="mt-6 inline-block rounded-lg bg-vermilion px-6 py-2.5 text-sm font-semibold text-paper hover:bg-obsidian"
         >
-          Go to My Profile
+          Upload resume
         </Link>
       </div>
     );
   }
 
+  const activeFilterCount =
+    (sector ? 1 : 0) + (stage ? 1 : 0) + (hiringOnly ? 1 : 0) + (emailOnly ? 1 : 0);
+
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <header className="flex flex-col gap-3 border-b border-rule pb-6 md:flex-row md:items-end md:justify-between">
-        <div className="max-w-2xl">
-          <div className="font-mono text-xs uppercase tracking-[0.18em] text-vermilion">
-            Discover · Founder Matches
+    <div className="mx-auto max-w-[1040px] space-y-6">
+      <header className="flex flex-col gap-3 border-b border-rule pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-vermilion">
+            Discover
           </div>
-          <h1 className="mt-2 font-serif text-4xl font-normal tracking-tight text-ink sm:text-5xl">
-            People <span className="italic">worth reaching out to</span>
+          <h1 className="mt-1.5 font-serif text-4xl font-normal tracking-tight text-ink sm:text-[44px]">
+            Founders to contact
           </h1>
-          <p className="mt-2.5 text-base leading-relaxed text-graphite sm:text-lg">
-            Ranked individual founders with what makes them relevant, what you bring, and why timing
-            matters right now.
+          <p className="mt-1.5 text-sm text-graphite sm:text-base">
+            Ordered by your skills, goals, and recent company news.
           </p>
         </div>
-        <div className="rounded-full border border-rule bg-white px-4 py-1.5 font-mono text-xs text-graphite">
-          {filteredAndSorted.length} of {matches.length} founders
-        </div>
+        <span className="font-mono text-xs text-graphite">
+          {filteredAndSorted.length} founder{filteredAndSorted.length === 1 ? '' : 's'}
+        </span>
       </header>
 
       {actionError && (
-        <div className="rounded-2xl border border-vermilion/40 bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
+        <div className="rounded-xl border border-vermilion/40 bg-vermilion/10 px-4 py-3 text-sm text-vermilion">
           {actionError}
         </div>
       )}
 
-      {/* Filter Bar */}
-      <section className="space-y-3 rounded-2xl border border-rule bg-cardstock/50 p-4">
-        <div className="grid gap-3 md:grid-cols-4">
-          <div className="relative md:col-span-2">
+      {/* Simple Search + Progressive Filters */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-[220px] flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-graphite" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search founder name, background, or startup…"
+              placeholder="Search founder or startup…"
               className="w-full rounded-xl border border-rule bg-white py-2 pl-9 pr-3 text-sm"
             />
           </div>
-          <select
-            value={sector}
-            onChange={(e) => setSector(e.target.value)}
-            className="rounded-xl border border-rule bg-white px-3 py-2 text-sm"
-          >
-            <option value="">All Sectors</option>
-            {sectors.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortKey)}
-            className="rounded-xl border border-rule bg-white px-3 py-2 text-sm"
+            className="rounded-xl border border-rule bg-white px-3.5 py-2 text-sm"
           >
-            <option value="overall">Sort: Best Overall Match</option>
-            <option value="why_me">Sort: Strongest Proof Fit</option>
-            <option value="why_now">Sort: Freshest Signal</option>
-            <option value="why_them">Sort: Closest Interest Fit</option>
-          </select>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-5 pt-1 text-sm text-ink">
-          <select
-            value={stage}
-            onChange={(e) => setStage(e.target.value)}
-            className="rounded-xl border border-rule bg-white px-3 py-1.5 text-xs"
-          >
-            <option value="">All Stages</option>
-            {stages.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
+            <option value="overall">Sort: Best overall</option>
+            <option value="why_me">Sort: Best project fit</option>
+            <option value="why_now">Sort: Most recent news</option>
+            <option value="why_them">Sort: Shared interests</option>
           </select>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium">
-            <input
-              type="checkbox"
-              checked={hiringOnly}
-              onChange={(e) => setHiringOnly(e.target.checked)}
-              className="accent-vermilion"
-            />
-            Verified open role listed
-          </label>
-
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium">
-            <input
-              type="checkbox"
-              checked={emailOnly}
-              onChange={(e) => setEmailOnly(e.target.checked)}
-              className="accent-vermilion"
-            />
-            Public email listed
-          </label>
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
+              showFilters || activeFilterCount > 0
+                ? 'border-ink bg-obsidian text-paper'
+                : 'border-rule bg-white text-ink hover:border-ink/40'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+          </button>
         </div>
+
+        {showFilters && (
+          <div className="flex flex-wrap items-center gap-4 rounded-xl border border-rule bg-cardstock/45 p-4 text-xs">
+            <select
+              value={sector}
+              onChange={(e) => setSector(e.target.value)}
+              className="rounded-lg border border-rule bg-white px-3 py-1.5 text-xs"
+            >
+              <option value="">All industries</option>
+              {sectors.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={stage}
+              onChange={(e) => setStage(e.target.value)}
+              className="rounded-lg border border-rule bg-white px-3 py-1.5 text-xs"
+            >
+              <option value="">All stages</option>
+              {stages.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+
+            <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-ink">
+              <input
+                type="checkbox"
+                checked={hiringOnly}
+                onChange={(e) => setHiringOnly(e.target.checked)}
+                className="accent-vermilion"
+              />
+              Has open role listed
+            </label>
+
+            <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-ink">
+              <input
+                type="checkbox"
+                checked={emailOnly}
+                onChange={(e) => setEmailOnly(e.target.checked)}
+                className="accent-vermilion"
+              />
+              Public email available
+            </label>
+          </div>
+        )}
       </section>
 
-      {/* Editorial Founder Cards */}
-      <div className="space-y-5">
+      {/* Clean Scannable Founder List */}
+      <div className="divide-y divide-rule overflow-hidden rounded-2xl border border-rule bg-white shadow-soft">
         {filteredAndSorted.map((m, idx) => (
           <article
             key={m.thesis_id}
-            className="rounded-3xl border border-rule bg-white p-6 shadow-soft transition-all hover:border-ink/25 sm:p-7"
+            className="flex flex-col justify-between gap-4 p-5 transition-colors hover:bg-paper/60 sm:flex-row sm:items-center sm:p-6"
           >
-            <div className="flex flex-col justify-between gap-6 lg:flex-row">
-              <div className="flex-1 space-y-5">
-                <div className="flex items-start gap-4">
-                  <FounderInitialsMonogram name={m.founder.full_name} size="md" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-cardstock font-mono text-xs font-semibold text-ink">
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-                      <Link
-                        to={`/founders/${m.founder.id}`}
-                        className="font-serif text-3xl text-ink hover:text-vermilion"
-                      >
-                        {m.founder.full_name}
-                      </Link>
-                      <ResearchStatusBadge status={m.research_status} />
-                    </div>
-                    <p className="mt-1 text-base text-graphite">
-                      {m.founder.role} at{' '}
-                      <strong className="font-semibold text-ink">{m.startup.name}</strong> ·{' '}
-                      {m.startup.stage} · {m.startup.city}
-                    </p>
-                    <p className="mt-2.5 text-sm leading-relaxed text-ink/85">
-                      {m.founder.bio_summary}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Clean Three-Why Triad Columns */}
-                <div className="grid gap-4 rounded-2xl border border-rule/80 bg-paper/65 p-4 text-sm sm:grid-cols-3">
-                  <div>
-                    <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-graphite">
-                      Why them
-                    </div>
-                    <p className="mt-1 leading-relaxed text-ink">{m.why_them_summary}</p>
-                  </div>
-                  <div>
-                    <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-evidence">
-                      Why you
-                    </div>
-                    <p className="mt-1 leading-relaxed text-ink">{m.why_me_summary}</p>
-                  </div>
-                  <div>
-                    <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-vermilion">
-                      Recent signal
-                    </div>
-                    <p className="mt-1 leading-relaxed text-ink">{m.why_now_summary}</p>
-                    {m.primary_signal?.source_url && (
-                      <a
-                        href={m.primary_signal.source_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-vermilion hover:underline"
-                      >
-                        View source
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    )}
-                  </div>
-                </div>
-
-                {m.evidence_warnings.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {m.evidence_warnings.slice(0, 3).map((w) => (
-                      <WarningChip key={w} code={w} />
-                    ))}
-                  </div>
-                )}
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <span className="font-mono text-xs font-bold text-vermilion">
+                  #{idx + 1}
+                </span>
+                <Link
+                  to={`/founders/${m.founder.id}`}
+                  className="font-serif text-2xl text-ink hover:text-vermilion"
+                >
+                  {m.founder.full_name}
+                </Link>
+                <span className="text-sm text-graphite">
+                  {m.founder.role} · <strong className="font-medium text-ink">{m.startup.name}</strong>
+                </span>
+                <ResearchStatusBadge status={m.research_status} />
               </div>
 
-              {/* Right Column: Clean Match Score & Rounded Actions */}
-              <div className="flex flex-col justify-between gap-4 border-t border-rule pt-4 lg:w-60 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
-                <div className="flex items-baseline justify-between lg:block lg:text-right">
-                  <div>
-                    <div className="text-xs font-medium text-graphite">Overall Match</div>
-                    <div className="font-mono text-4xl font-semibold tabular-nums text-ink">
-                      {m.overall_rank_score.toFixed(1)}
+              <p className="text-sm leading-relaxed text-ink/90">
+                {shortMatchReason(m)}
+              </p>
+
+              {m.primary_signal && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-graphite">
+                  <span>
+                    Recent update
+                    {m.primary_signal.source_published_at
+                      ? ` (${m.primary_signal.source_published_at})`
+                      : ''}
+                    : {m.primary_signal.title}
+                  </span>
+                  {m.primary_signal.source_url && (
+                    <a
+                      href={m.primary_signal.source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-vermilion hover:underline"
+                    >
+                      Source <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              )}
+
+              {(() => {
+                const hiring = getStartupHiringDisplay(m.startup);
+                if (hiring.status === 'open_verified' && hiring.roles[0]) {
+                  const topRole = hiring.roles[0];
+                  return (
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-evidence">
+                      <span className="font-medium">
+                        {topRole.title} · {topRole.location}
+                      </span>
+                      <a
+                        href={topRole.applyUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-vermilion hover:underline"
+                      >
+                        Apply <ExternalLink className="h-3 w-3" />
+                      </a>
                     </div>
-                  </div>
-                  <div className="mt-2 flex gap-3 font-mono text-xs text-graphite lg:justify-end">
-                    <span>Fit {Math.round(m.why_them_score)}</span>
-                    <span>Proof {Math.round(m.why_me_score)}</span>
-                    <span>Timing {Math.round(m.why_now_score)}</span>
-                  </div>
-                </div>
+                  );
+                }
+                if (hiring.status === 'general_application_invited' && hiring.generalInviteUrl) {
+                  return (
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-graphite">
+                      <span>Open to applications</span>
+                      <a
+                        href={hiring.generalInviteUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-vermilion hover:underline"
+                      >
+                        Careers <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  );
+                }
+                return null;
+              })()}
+            </div>
 
-                <div className="flex flex-wrap gap-2.5 lg:flex-col">
-                  <button
-                    type="button"
-                    disabled={draftingThesisId === m.thesis_id}
-                    onClick={() => void handleOpenLetterRoom(m.thesis_id)}
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-vermilion px-5 py-2.5 text-sm font-semibold text-paper shadow-sm transition-all hover:-translate-y-0.5 hover:bg-ink disabled:opacity-50"
-                  >
-                    {draftingThesisId === m.thesis_id ? 'Preparing…' : 'Prepare introduction'}
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-
-                  <Link
-                    to={`/founders/${m.founder.id}`}
-                    className="inline-flex flex-1 items-center justify-center rounded-full border border-ink bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-cardstock"
-                  >
-                    View research
-                  </Link>
+            <div className="flex shrink-0 items-center justify-between gap-4 border-t border-rule pt-3 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0">
+              <div className="text-left sm:text-right">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
+                  Match
                 </div>
+                <div className="font-mono text-2xl font-semibold tabular-nums text-ink">
+                  {m.overall_rank_score.toFixed(1)}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={draftingThesisId === m.thesis_id}
+                  onClick={() => void handleOpenLetterRoom(m.thesis_id)}
+                  className="rounded-lg border border-rule bg-paper px-3 py-2 text-xs font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50"
+                >
+                  {draftingThesisId === m.thesis_id ? 'Opening…' : 'Review email'}
+                </button>
+                <Link
+                  to={`/founders/${m.founder.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-obsidian px-4 py-2 text-xs font-semibold text-paper transition-colors hover:bg-vermilion"
+                >
+                  View founder
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
               </div>
             </div>
           </article>
         ))}
 
         {filteredAndSorted.length === 0 && (
-          <div className="rounded-3xl border border-rule bg-cardstock/40 p-10 text-center text-base text-graphite">
-            No founders match those filters right now. Try clearing one of the filters above.
+          <div className="p-10 text-center text-sm text-graphite">
+            No founders match your filters right now.
           </div>
         )}
       </div>

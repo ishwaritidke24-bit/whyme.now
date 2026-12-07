@@ -6,19 +6,19 @@ const RESEARCH_STATUS_META: Record<
   { label: string; className: string }
 > = {
   thesis_supported: {
-    label: 'Priority · Strong fit & fresh news',
+    label: 'Strong match',
     className: 'border-evidence/25 bg-evidence/10 text-evidence',
   },
   incomplete_evidence: {
-    label: 'Needs proof or dated update',
+    label: 'Needs details',
     className: 'border-ochre/25 bg-ochre/10 text-ochre',
   },
   signal_stale_warning: {
-    label: 'Older company signal',
+    label: 'Older update',
     className: 'border-vermilion/25 bg-vermilion/10 text-vermilion',
   },
   discoverable: {
-    label: 'Exploratory match',
+    label: 'Light match',
     className: 'border-rule bg-cardstock text-graphite',
   },
 };
@@ -37,23 +37,23 @@ export function ResearchStatusBadge({ status }: { status: ResearchStatus }) {
 
 const EVIDENCE_LABELS: Record<string, { label: string; className: string }> = {
   externally_corroborated: {
-    label: 'Externally Verified Link',
+    label: 'Verified link',
     className: 'border-evidence/30 bg-evidence/10 text-evidence',
   },
   source_reviewed: {
-    label: 'Source Reviewed',
+    label: 'Source checked',
     className: 'border-evidence/30 bg-evidence/10 text-evidence',
   },
   publicly_sourced: {
-    label: 'Public Source',
+    label: 'Public source',
     className: 'border-ink/15 bg-cardstock text-ink',
   },
   candidate_confirmed: {
-    label: 'Confirmed by You',
+    label: 'Confirmed',
     className: 'border-evidence/30 bg-evidence/5 text-evidence',
   },
   candidate_provided: {
-    label: 'Needs Your Review',
+    label: 'Needs review',
     className: 'border-ochre/30 bg-ochre/10 text-ochre',
   },
 };
@@ -77,15 +77,15 @@ const EMAIL_READINESS_META: Record<
   { label: string; className: string }
 > = {
   ready_for_candidate_test_send: {
-    label: 'Ready for Test Email',
+    label: 'Ready for test email',
     className: 'border-evidence/35 bg-evidence/10 text-evidence',
   },
   review_required: {
-    label: 'Review Required Before Sending',
+    label: 'Needs review',
     className: 'border-ochre/35 bg-ochre/10 text-ochre',
   },
   draft_only: {
-    label: 'Draft Mode (Ready to Copy / Export)',
+    label: 'Ready to copy',
     className: 'border-rule bg-white text-ink',
   },
 };

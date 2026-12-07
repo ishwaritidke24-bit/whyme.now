@@ -130,19 +130,19 @@ export function RelationshipLogPage() {
 
   return (
     <div className="space-y-8">
-      <header className="border-b border-rule pb-6">
-        <div className="font-mono text-xs uppercase tracking-[0.18em] text-vermilion">
-          Outreach · Relationship Log
+      <header className="border-b border-rule pb-5">
+        <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-vermilion">
+          Outreach · History
         </div>
-        <h1 className="mt-2 font-serif text-4xl font-normal tracking-tight text-ink sm:text-5xl">
+        <h1 className="mt-1.5 font-serif text-4xl font-normal tracking-tight text-ink sm:text-[44px]">
           Replies, follow-ups &amp; <span className="italic">coffee chats</span>
         </h1>
-        <p className="mt-2.5 max-w-2xl text-base leading-relaxed text-graphite sm:text-lg">
-          Chronological journal for{' '}
+        <p className="mt-1.5 text-sm text-graphite sm:text-base">
+          Your outreach timeline for{' '}
           <strong className="font-semibold text-ink">
             {activeCandidate.full_name.replace(/^\[Synthetic Fixture [A-C]\]\s*/i, '')}
           </strong>
-          . Every milestone reflects an actual saved draft, export, reply, or conversation update.
+          .
         </p>
       </header>
 
@@ -269,9 +269,8 @@ export function RelationshipLogPage() {
           {loading ? (
             <LoadingSkeleton rows={4} />
           ) : filteredEvents.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-rule bg-cardstock/35 p-10 text-center text-base text-graphite">
-              No outreach activity recorded yet. Save or export a draft in Letter Room, or log a
-              coffee chat on the left.
+            <div className="rounded-2xl border border-dashed border-rule bg-cardstock/35 p-9 text-center text-sm text-graphite">
+              No activity yet. Draft an email first or log an update on the left.
             </div>
           ) : (
             <div className="relative space-y-4 pl-8 before:absolute before:bottom-6 before:left-3 before:top-6 before:w-px before:bg-rule">
@@ -298,7 +297,7 @@ export function RelationshipLogPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`rounded-full px-3 py-0.5 font-mono text-xs uppercase tracking-wider ${
+                          className={`rounded-md px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider ${
                             isHighlight
                               ? 'bg-vermilion/10 font-semibold text-vermilion'
                               : 'border border-rule bg-paper text-ink'
@@ -306,11 +305,6 @@ export function RelationshipLogPage() {
                         >
                           {ev.event_type.replace(/_/g, ' ')}
                         </span>
-                        {ev.is_synthetic_fixture && (
-                          <span className="rounded-full border border-ochre/25 bg-ochre/5 px-2.5 py-0.5 font-mono text-xs text-ochre">
-                            Sample profile event
-                          </span>
-                        )}
                       </div>
                       <span className="font-mono text-xs text-graphite">
                         {new Date(ev.occurred_at).toLocaleString()}

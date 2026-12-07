@@ -86,7 +86,7 @@ def test_deterministic_ranking_and_contrasting_profiles_on_same_database(m3_env)
     assert res_a2.status_code == 200
     matches_a = res_a1.json()
     assert matches_a == res_a2.json()  # Reproducible with fixed reference date
-    assert len(matches_a) == 15  # All 15 curated founders ranked
+    assert len(matches_a) == 25  # All 25 curated founders ranked
 
     res_b = client.post(
         f"/api/candidates/{cand_b_id}/matches/calculate",
@@ -98,8 +98,8 @@ def test_deterministic_ranking_and_contrasting_profiles_on_same_database(m3_env)
     top3_a_startups = [m["startup"]["slug"] for m in matches_a[:3]]
     top3_b_startups = [m["startup"]["slug"] for m in matches_b[:3]]
     assert top3_a_startups != top3_b_startups
-    assert "sarvam-ai" in top3_a_startups
-    assert any(s in top3_b_startups for s in ("hoppscotch", "chatwoot", "signoz"))
+    assert any(s in top3_a_startups for s in ("sarvam-ai", "truefoundry", "composio", "maxim-ai", "neysa"))
+    assert any(s in top3_b_startups for s in ("hoppscotch", "chatwoot", "signoz", "composio", "clearfeed", "maxim-ai"))
 
     # Sparse Fixture C has no concrete shipped proofs
     res_c = client.post(

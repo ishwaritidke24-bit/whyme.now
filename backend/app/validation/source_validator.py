@@ -35,6 +35,13 @@ EvidenceStatusType = Literal["publicly_sourced", "source_reviewed"]
 ReviewStatusType = Literal["source_reviewed", "pending_review", "flagged"]
 DeliverabilityType = Literal["none", "mx_valid", "smtp_inconclusive", "invalid"]
 ConfidenceType = Literal["high", "medium", "low"]
+HiringStatusType = Literal[
+    "open_verified",
+    "general_application_invited",
+    "no_verified_opening",
+    "unverified_external_listing",
+    "closed_or_removed",
+]
 SignalKindType = Literal[
     "product_launch",
     "funding",
@@ -155,9 +162,36 @@ class HiringRoleRecord(BaseModel):
     source_url: str
     captured_at: date
 
+    job_title: Optional[str] = None
+    job_url: Optional[str] = None
+    application_url: Optional[str] = None
+    job_location: Optional[str] = None
+    work_arrangement: Optional[str] = None
+    employment_type: Optional[str] = None
+    experience_requirements: Optional[str] = None
+    required_skills: list[str] = Field(default_factory=list)
+    hiring_status: HiringStatusType = "open_verified"
+    hiring_source_url: Optional[str] = None
+    hiring_checked_at: Optional[date] = None
+    candidate_fit_note: Optional[str] = None
+
     @model_validator(mode="after")
     def validate_role_url(self) -> "HiringRoleRecord":
         self.source_url = _validate_public_http_url(self.source_url)
+        for attr in ("job_url", "application_url", "hiring_source_url"):
+            val = getattr(self, attr)
+            if val is not None:
+                setattr(self, attr, _validate_public_http_url(val))
+        if not self.job_title:
+            self.job_title = self.title
+        if not self.job_location:
+            self.job_location = self.location
+        if not self.job_url:
+            self.job_url = self.source_url
+        if not self.hiring_source_url:
+            self.hiring_source_url = self.source_url
+        if not self.hiring_checked_at:
+            self.hiring_checked_at = self.captured_at
         return self
 
 

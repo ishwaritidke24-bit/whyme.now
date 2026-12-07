@@ -34,7 +34,7 @@ def test_synthetic_demo_only_blocks_uploads_resets_smtp_and_personal_profiles(tm
 
     with TestingSession() as db:
         seed_curated_database(db)
-        assert db.query(Startup).count() == 10
+        assert db.query(Startup).count() == 15
 
     def override_get_db():
         db = TestingSession()

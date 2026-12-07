@@ -346,7 +346,7 @@ def test_synthetic_fixtures_labeled_isolated_and_reset_cleanup(client_and_dirs) 
     # Curated startups remain untouched and non-synthetic
     with SessionTesting() as db:
         startups = db.query(Startup).all()
-        assert len(startups) == 10
+        assert len(startups) == 15
         assert all(s.is_synthetic_fixture is False for s in startups)
 
     # Upload a non-synthetic candidate CV, then run reset(include_synthetic=False)

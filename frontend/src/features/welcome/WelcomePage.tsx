@@ -51,8 +51,8 @@ export function WelcomePage() {
             </h1>
 
             <p className="mt-6 max-w-xl text-base leading-[1.7] text-paper/80 sm:text-lg">
-              An evidence-first way to discover Indian startup founders, see where your real work
-              can contribute, and write introductions backed by verified proof.
+              Upload your resume, see which founders match what you&apos;ve built, and write an
+              honest email backed by real facts.
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-3.5">
@@ -90,7 +90,7 @@ export function WelcomePage() {
               {/* Interactive Startup Switcher */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
                 <span className="font-mono text-[11px] uppercase tracking-widest text-paper/65">
-                  Live Contact Thesis
+                  Example match
                 </span>
                 {fallbackFeatured.length > 0 && (
                   <div className="flex gap-1">
@@ -160,7 +160,7 @@ export function WelcomePage() {
 
               {/* Real Curated Details for Selected Startup */}
               {spotlightStartup && spotlightFounder ? (
-                <div className="space-y-3 rounded-xl border border-white/10 bg-black/35 p-4 text-sm">
+                <div className="space-y-2.5 rounded-xl border border-white/10 bg-black/35 p-4 text-sm">
                   <div className="flex items-baseline justify-between gap-2">
                     <div>
                       <div className="font-serif text-xl text-paper">
@@ -170,31 +170,16 @@ export function WelcomePage() {
                         {spotlightFounder.role} · {spotlightStartup.name} ({spotlightStartup.city})
                       </div>
                     </div>
-                    <span className="rounded-full border border-white/15 px-2.5 py-0.5 font-mono text-[11px] text-paper/80">
-                      {spotlightStartup.stage}
-                    </span>
                   </div>
 
                   <p className="text-xs leading-relaxed text-paper/80">
-                    <span className="font-semibold text-[#4DB68B]">Fit:</span>{' '}
                     {spotlightStartup.one_liner}
                   </p>
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {spotlightStartup.tech_stack_tags.slice(0, 4).map((t) => (
-                      <span
-                        key={t}
-                        className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-paper/80"
-                      >
-                        {t}
-                      </span>
-                    ))}
-                  </div>
 
                   {spotlightSignal && (
                     <div className="border-t border-white/10 pt-2.5 text-xs text-paper/85">
                       <span className="font-semibold text-[#EA7154]">
-                        Signal
+                        Recent update
                         {spotlightSignal.source_published_at
                           ? ` (${spotlightSignal.source_published_at})`
                           : ''}
@@ -206,18 +191,17 @@ export function WelcomePage() {
                 </div>
               ) : (
                 <div className="rounded-xl border border-white/10 bg-black/30 p-4 text-xs text-paper/75">
-                  Upload a resume or pick a sample profile to inspect live founder theses.
+                  Upload your resume or pick a sample profile to see founder matches.
                 </div>
               )}
 
-              <div className="mt-4 flex items-center justify-between text-xs text-paper/75">
-                <span>Real curated data · zero invented facts</span>
+              <div className="mt-4 flex items-center justify-end text-xs text-paper/75">
                 <button
                   type="button"
                   onClick={() => setDemoModalOpen(true)}
                   className="inline-flex items-center gap-1 font-semibold text-[#EA7154] hover:underline"
                 >
-                  Score this match
+                  Try with sample profile
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -226,52 +210,17 @@ export function WelcomePage() {
         </div>
       </section>
 
-      {/* Curated Indian Startups Ticker Strip */}
-      {startups.length > 0 && (
-        <section aria-label="Curated Indian startups indexed" className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-xs uppercase tracking-[0.16em] text-graphite">
-              Curated Indian Startups &amp; Founders ({startups.length})
-            </span>
-            <Link
-              to="/dossiers"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-vermilion hover:underline"
-            >
-              Inspect all research dossiers
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {startups.map((s) => (
-              <Link
-                key={s.id}
-                to={s.founders[0] ? `/founders/${s.founders[0].id}` : '/dossiers'}
-                className="inline-flex items-baseline gap-2 rounded-full border border-rule bg-white px-4 py-1.5 text-sm shadow-sm transition-all hover:-translate-y-0.5 hover:border-ink"
-              >
-                <span className="font-serif text-base text-ink">{s.name}</span>
-                <span className="font-mono text-xs text-graphite">
-                  {s.city.split('/')[0].trim()}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Three Deliberate Steps */}
+      {/* Four Simple Steps Summary */}
       <section aria-label="How WHYME.NOW works" className="space-y-6">
         <div className="flex flex-col justify-between gap-2 md:flex-row md:items-end">
           <div>
             <div className="font-mono text-xs uppercase tracking-[0.18em] text-vermilion">
-              The Workflow
+              How it works
             </div>
             <h2 className="mt-1 font-serif text-3xl font-normal text-ink sm:text-[40px]">
-              From your real work to a meaningful <span className="italic">first hello</span>
+              Three simple steps to your <span className="italic">first hello</span>
             </h2>
           </div>
-          <p className="max-w-md text-sm text-graphite">
-            Built to replace mass cold outreach with transparent research and verified claims.
-          </p>
         </div>
 
         <div className="grid gap-6 md:grid-cols-3">
@@ -285,12 +234,8 @@ export function WelcomePage() {
               </div>
               <h3 className="mt-5 font-serif text-[26px] font-normal text-ink">Your story</h3>
               <p className="mt-2.5 text-base leading-relaxed text-graphite">
-                Upload your resume or enter your background manually. Your shipped projects and
-                internships lead — never empty skill checklists.
+                Upload your resume so we can pull out your education, skills, and projects.
               </p>
-            </div>
-            <div className="mt-6 border-t border-rule/80 pt-4 text-xs font-medium text-evidence">
-              ✓ Page-level CV parsing without inventing facts
             </div>
           </article>
 
@@ -306,12 +251,8 @@ export function WelcomePage() {
                 Find your people
               </h3>
               <p className="mt-2.5 text-base leading-relaxed text-graphite">
-                Explore the Signal Field to spot Indian startup founders whose technical work matches
-                your proof and who have fresh, dated momentum.
+                See a ranked list of founders whose work matches your skills and recent updates.
               </p>
-            </div>
-            <div className="mt-6 border-t border-rule/80 pt-4 text-xs font-medium text-evidence">
-              ✓ Transparent fit, contribution &amp; timing scores
             </div>
           </article>
 
@@ -325,47 +266,40 @@ export function WelcomePage() {
               </div>
               <h3 className="mt-5 font-serif text-[26px] font-normal text-ink">Make your move</h3>
               <p className="mt-2.5 text-base leading-relaxed text-graphite">
-                Draft in the Letter Room alongside cited sources. Every number, skill, and hiring
-                reference is checked before you copy or export.
+                Review a short email draft, check every source link, copy it, and track replies.
               </p>
-            </div>
-            <div className="mt-6 border-t border-rule/80 pt-4 text-xs font-medium text-evidence">
-              ✓ Every sentence bound to an inspectable source
             </div>
           </article>
         </div>
       </section>
 
       {/* Quiet Editorial Guarantees Band */}
-      <section className="rounded-3xl border border-rule bg-cardstock/55 p-7 sm:p-9">
+      <section className="rounded-2xl border border-rule bg-cardstock/55 p-6 sm:p-7">
         <div className="grid gap-6 md:grid-cols-3">
           <div className="flex items-start gap-3">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-evidence" />
             <div>
-              <h3 className="font-serif text-xl text-ink">Zero guessed founder emails</h3>
+              <h3 className="font-serif text-xl text-ink">No guessed emails</h3>
               <p className="mt-1 text-sm text-graphite">
-                If a founder hasn&apos;t listed an email publicly, we tell you honestly and surface
-                verified LinkedIn, X, GitHub, or open role links.
+                Only shows public email addresses or verified LinkedIn, X, and role links.
               </p>
             </div>
           </div>
           <div className="flex items-start gap-3">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-evidence" />
             <div>
-              <h3 className="font-serif text-xl text-ink">Signal freshness decays naturally</h3>
+              <h3 className="font-serif text-xl text-ink">Fact-checked drafts</h3>
               <p className="mt-1 text-sm text-graphite">
-                Old funding announcements fade over time, and undated release notes never masquerade
-                as urgent Why Now timing.
+                Every number and company claim links back to your profile or a public source.
               </p>
             </div>
           </div>
           <div className="flex items-start gap-3">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-evidence" />
             <div>
-              <h3 className="font-serif text-xl text-ink">Human judgment stays in charge</h3>
+              <h3 className="font-serif text-xl text-ink">You stay in control</h3>
               <p className="mt-1 text-sm text-graphite">
-                Confirm your goals, inspect your links, edit your message freely, and verify every
-                citation before reaching out.
+                Nothing is ever sent without your review and explicit action.
               </p>
             </div>
           </div>

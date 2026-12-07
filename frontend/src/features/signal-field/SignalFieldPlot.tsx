@@ -146,7 +146,7 @@ export function SignalFieldPlot({
   const [legendFocus, setLegendFocus] = useState<ResearchStatus | null>(null);
   const points = useMemo(() => aggregateStartupPoints(matches), [matches]);
   const activeInspect =
-    hovered ?? points.find((p) => p.startupId === selectedStartupId) ?? points[0] ?? null;
+    hovered ?? points.find((p) => p.startupId === selectedStartupId) ?? null;
 
   const activeDimFilter = legendFocus ?? highlightedStatus;
   const ticks = [0, 25, 50, 75, 100];
@@ -502,7 +502,7 @@ export function SignalFieldPlot({
       </div>
 
       {/* Live Position Summary Footer */}
-      {activeInspect && (
+      {activeInspect ? (
         <div className="mt-4 flex flex-col justify-between gap-2 border-t border-rule pt-3.5 sm:flex-row sm:items-center">
           <div>
             <span className="font-serif text-xl text-ink">{activeInspect.startupName}</span>
@@ -517,6 +517,10 @@ export function SignalFieldPlot({
               Match {activeInspect.topMatch.overall_rank_score.toFixed(1)}
             </span>
           </div>
+        </div>
+      ) : (
+        <div className="mt-4 border-t border-rule pt-3.5 text-xs text-graphite">
+          Hover any company dot to preview scores, or click one to inspect details on the right.
         </div>
       )}
     </div>

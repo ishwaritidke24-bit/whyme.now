@@ -52,7 +52,7 @@ The curated startup and founder corpus lives in `data/indian_startups_seed.json`
   2. `hiring_source_url` cannot duplicate a funding or product-launch URL unless explicitly classified as a hiring source.
   3. At least one role-specific indicator (`listed_hiring_roles` or `hiring_role_records` with role-specific URLs and capture dates) must accompany an active hiring claim. A generic `/careers` link alone (such as SigNoz or Chatwoot) does **not** set `is_explicitly_hiring=True`.
 
-A full record-by-record verification table is documented in [docs/SOURCE_AUDIT.md](docs/SOURCE_AUDIT.md).
+A full record-by-record verification table for the original 10-startup seed dataset is documented in [docs/SOURCE_AUDIT.md](docs/SOURCE_AUDIT.md). The five newly researched active Indian AI/infrastructure leads (Composio, ClearFeed, TrueFoundry, Maxim AI / Bifrost, and Bolna — including role-level ATS hiring verification and alignment notes) are audited in [research/SOURCE_AUDIT.md](research/SOURCE_AUDIT.md), [research/indian_startups.json](research/indian_startups.json), and [research/indian_startups.csv](research/indian_startups.csv), and imported into `data/indian_startups_seed.json` and `backend/whyme.db`.
 
 ---
 
@@ -63,8 +63,15 @@ Cold email scraping and pattern-guessing (`firstname@company.com`) frequently ge
 1. **No guessed founder emails:** In `FounderSeedRecord`, `email` remains `null` unless `email_publicly_listed=True` AND a verbatim `email_source_url` is provided.
 2. **Ownership vs. role mailboxes:** Generic shared addresses (`hello@`, `info@`, `careers@`, `jobs@`, `founders@`, `team@`, `support@`, `contact@`, `hi@`, `press@`) are blocked from receiving `founder_ownership_confirmed=True`.
 3. **Deliverability tracking without false certainty:** `email_deliverability_checked` models four states (`none`, `mx_valid`, `smtp_inconclusive`, `invalid`). Even an MX check only validates domain DNS routing — never founder mailbox ownership.
-4. **Honest fallback routes:** When no verified public founder email exists (as is currently true across all 15 founders in our primary seed corpus), WHYME.NOW surfaces `NO_FOUNDER_EMAIL_ON_RECORD` in the UI, avoids penalizing the startup's research rank, and displays verified alternative public channels (`linkedin_url`, `x_url`, `github_url`, or company `careers_url` / listed ATS URL).
-5. **Candidate-only SMTP safety:** Outbound SMTP delivery to founders is **disabled by design** in this system. Real SMTP transport (`SMTPEmailTransport`) is restricted strictly to sending a test preview to the candidate's own `test_email`, which must first pass a SHA-256 HMAC one-time verification code challenge (15-minute expiry, one-time consumption, 5-attempt cap, 3 requests per 15-minute window, blocking any curated founder address). Crucially, SMTP acceptance returns `accepted_by_smtp` — never "delivered" — because relay acceptance does not guarantee inbox placement. Copy/export workflows (`export_text`) remain available independently of SMTP configuration.
+4. **Public-first web discovery + Truzelo API verification (`research/email_lookup_queue.csv` & `research/email_verification_results.csv`):** Our six-step founder email workflow strictly separates verified primary-source public attribution from Truzelo SMTP verification (and never guesses patterns):
+   1. **Identify confirmed founders via primary company sources:** Official `/about`, team pages, Y Combinator company pages, or named lead-investor portfolio profiles.
+   2. **Conduct deep public web research using exact founder names & domains:** Inspect personal founder sites (`kvaidya.com`), official company privacy/legal pages (`getmaxim.ai/privacy-policy`), public GitHub profiles (`github.com/lalitindoria`), public GitHub commit headers (`bolna-ai/bolna`), repo READMEs (`github.com/truefoundry/trueforge`), and official PyPI/npm package manifests (`truefoundry`, `bolna`, `@maximhq/bifrost`, `composio-core`). Generic shared inboxes (`sales@`, `careers@`, `hello@`, `support@`, `contact@`, `dpo@`) are excluded.
+   3. **Record every exact public email with its verbatim source URL:** In our 10-founder pilot, `5` personal founder emails were found publicly (`karan@composio.dev`, `lalit@clearfeed.ai`, `abhishek@truefoundry.com`, `akshay@getmaxim.ai`, `ps@prateeksachan.com`), while `5` had no publicly published personal address (`null`).
+   4. **Verify discovered emails via `POST https://truzelo.com/api/verify`:** Each publicly found founder email is verified once using `Authorization: Bearer <TRUZELO_API_KEY>` and `{"email": "...", "mode": "quick"}` (Truzelo key scopes `["verify", "bulk", "account"]` — Truzelo is used exclusively for verification, not pattern discovery), recording exact `status`, `score`, `sendable`, `catchAll`, `smtp.result`, `reason`, `credits_used`, and `checked_at`.
+   5. **Interpret results honestly without misreading catch-all domains:** Only `abhishek@truefoundry.com` returned `status: "safe"` (`score: 99`, `sendable: "yes"`, `catchAll: false`). The other `4` (`karan@composio.dev`, `lalit@clearfeed.ai`, `akshay@getmaxim.ai`, `ps@prateeksachan.com`) returned `status: "catch_all"` (`score: 68`, `sendable: "risky"`, `catchAll: true`) because their domains accept all addresses on SMTP handshake — their individual identity attribution comes from their own primary public sources, while SMTP deliverability remains `catch_all` / uncertain in WHYME.NOW.
+   6. **Leave unfound addresses `null` & never send founder test emails:** Founders without published emails remain `null` in SQLite. Outbound SMTP to founders remains disabled.
+5. **Honest fallback routes:** Until verified founder emails are confirmed, WHYME.NOW surfaces `NO_FOUNDER_EMAIL_ON_RECORD` in the UI, avoids penalizing the startup's research rank, and displays verified alternative public channels (`linkedin_url`, `x_url`, `github_url`, or verified employer ATS application links).
+6. **Candidate-only SMTP safety:** Outbound SMTP delivery to founders is **disabled by design** in this system. Real SMTP transport (`SMTPEmailTransport`) is restricted strictly to sending a test preview to the candidate's own `test_email`, which must first pass a SHA-256 HMAC one-time verification code challenge (15-minute expiry, one-time consumption, 5-attempt cap, 3 requests per 15-minute window, blocking any curated founder address). Crucially, SMTP acceptance returns `accepted_by_smtp` — never "delivered" — because relay acceptance does not guarantee inbox placement. Copy/export workflows (`export_text`) remain available independently of SMTP configuration.
 
 ---
 
@@ -125,6 +132,7 @@ In `letter_generator.py` and `claim_auditor.py`:
 WHYME.NOW intentionally avoids opaque LLM generation in the runtime ranking and drafting paths so every score, warning, and outreach sentence is deterministic, reproducible, and auditable without external API keys.
 
 - **Runtime backend logic:** Deterministic Python heuristics — regex + keyword/synonym matching (`three_why_engine.py`, `cv_extractor.py`), PyMuPDF (`fitz`) page-level PDF parsing, Pydantic v2 provenance validation (`source_validator.py`), sentence-level Claim Auditor (`claim_auditor.py`), and bounded template composition (`letter_generator.py`). No runtime LLM API calls are made during matching, drafting, or auditing.
+- **Research & email workflow tooling:** Primary-source web verification used live headless Microsoft Edge (`playwright-core`) and Antigravity web search over official company websites, `/about` pages, ATS job boards (Ashby, CareerPuck, embedded Tally application forms), Y Combinator listings, Elevation Capital portfolios, and GitHub. Founder email verification & discovery use **Truzelo** (`https://truzelo.com/`, `https://truzelo.com/api-docs`, authenticated via server-side `TRUZELO_API_KEY` in `backend/.env` with `["verify", "bulk", "account"]` scopes). No external search/enrichment APIs such as Hunter, Snov.io, Apollo, or Tavily are used.
 - **Development tooling:** Built using FastAPI, SQLAlchemy 2, Alembic, React 18, TypeScript, Vite, Tailwind CSS, Vitest/React Testing Library, Pytest, ReportLab (for PDF test fixtures), and Playwright + headless Microsoft Edge for live end-to-end visual verification. AI coding assistance (Antigravity) was used to scaffold implementation milestones, write tests, and verify documentation against the implemented source files.
 
 ---
@@ -168,26 +176,38 @@ WHYME.NOW intentionally avoids opaque LLM generation in the runtime ranking and 
 
 ## 7. Costs.
 
-Because runtime matching, drafting, and auditing execute deterministically on local CPU without paid LLM inference or commercial contact-enrichment APIs, runtime marginal API cost is currently zero. Actual operating costs split cleanly into three distinct buckets:
+Because runtime matching, drafting, and auditing execute deterministically on local CPU without paid LLM inference, **actual pilot spend to date is `$0`**, using Truzelo's free tier (`100` sign-up credits + `25` daily free checks).
 
-| Cost Category | Current Prototype Driver | Production Scale Assumptions & Drivers |
+### Truzelo Free Allowance, Plan Boundaries & Actual Account Balance
+
+- **Account & key check (`GET /api/me` & `GET /api/ledger` on `2026-12-07` after pilot verification):**
+  - **Free sign-up credits:** `100` (`note: "Sign-up bonus"`).
+  - **Daily free allowance:** `25` (`resets daily`).
+  - **Starting available credits:** `125`.
+  - **Verification requests run (`POST /api/verify`, `mode: "quick"`):** **`5`** (verified the `5` unique publicly found founder emails with zero duplicate requests).
+  - **Credits consumed / remaining:** **`5` consumed** (all deducted from today's `25` daily allowance) -> **`120` remaining** (`20` daily free remaining today + `100` sign-up bonus untouched).
+- **Important limits:** Truzelo enforces explicit daily free caps (`25`/day checks), `TRUZELO_API_KEY` holds `["verify", "bulk", "account"]` without `"finder"`, and free accounts do not get unlimited Email Finder access (`2` previews/day on dashboard Free plan; Starter+ starts at `$23/mo` billed yearly).
+
+### Actual Pilot Usage vs. 1,000-Founder Scale Estimate
+
+| Cost Component | Actual 5-Company Pilot (`5` Startups / `10` Founders) | Estimated 1,000-Founder Scale (`~500` Companies) |
 | --- | --- | --- |
-| **Software & External APIs** | `$0` runtime dependency in the current deterministic engine (no LLM or paid enrichment SaaS). | Optional future additions — hosted LLM rewriting (gated behind the existing Claim Auditor), commercial email-verification APIs, or managed transactional SMTP relay (SES/Postmark) — would scale per candidate draft, verification lookup, or monthly email volume. |
-| **Compute & Database Hosting** | Local SQLite + FastAPI + static Vite bundle. | A public hosted deployment requires one small stateless API container, static asset CDN/hosting, and a managed PostgreSQL instance plus private encrypted object storage (if authenticated CV uploads are enabled). |
-| **Human Research & Curation Time** | Primary bottleneck today: verifying company URLs, checking publication dates, reading ATS job boards, and auditing founder bios (`~15–20` minutes per startup in the curated 10-startup corpus). | Maintaining fresh `Why Now` signals across even `250+` active Indian startups requires recurring weekly curation hours (checking blogs, GitHub releases, and ATS feeds) or semi-automated ingestion pipelines paired with mandatory human `review_status` sign-off before signals promote to `source_reviewed`. |
-
-*Note: Specific third-party monthly infrastructure bills or enrichment vendor prices are deliberately omitted here because no paid cloud accounts or enrichment vendors were benchmarked in this build.*
+| **Public Web Email Discovery** | **`$0`** (`5` founder emails publicly verified across personal sites, GitHub, PyPI/npm, and official legal pages). | **`$0`** direct API cost using primary-source web & package/repo inspection (~`50%` public yield observed in pilot). |
+| **Truzelo Verification (`POST /api/verify`)** | **`$0`** (`5` credits used from `25` daily free allowance; `120` free credits remaining). | Up to `25`/day free checks (~20–40 days at `$0` if paced daily) or **`Starter` plan (`$23/mo` annual, `30,000` credits/mo)** for immediate verification of up to 1,000 emails (`~$0.77` per 1,000 checks). |
+| **Human Startup, Hiring & Contact Research Labour** | **`~3.0` hours total (`~30–35 min` per company)** covering primary verification, `16` ATS postings + ClearFeed's general invite, and founder email source lookup. | **`~250–300` hours** of human research across `~500` companies at `~30–35 min` per company. |
+| **Compute & Hosting** | **`$0`** local SQLite + FastAPI + static Vite bundle. | Small stateless API container, managed PostgreSQL, static CDN hosting, and private encrypted CV storage in production. |
 
 ---
 
 ## 8. Limitations and trade-offs.
 
-1. **No authentication yet (mitigated via `SYNTHETIC_DEMO_ONLY`):** Full local mode stores PDF CVs and candidate records without user accounts. Any public unauthenticated deployment must set `SYNTHETIC_DEMO_ONLY=true` to disable personal CV upload, hide non-synthetic profiles, block destructive delete/reset routes, and disable outbound SMTP.
-2. **Corpus size and coverage (`10` startups, `15` founders, `16` signals):** Curated manually for depth and primary-source accuracy rather than breadth. Trade-off: zero unverified entries, but limited sector breadth compared to automated scrapers.
-3. **Zero public personal founder emails in the current seed set:** Across all 15 curated founders, primary pages did not expose verified personal founder inboxes, so all 15 founder email fields remain `null` and outreach routes emphasize listed LinkedIn/X/GitHub profiles or listed ATS career links.
-4. **Heuristic CV extraction & keyword synonym matching:** `cv_extractor.py` parses text-selectable PDFs only (rejecting image-only scans without fabricating OCR output). Synonym matching (`TOKEN_SYNONYMS`) is deterministic and transparent, at the cost of missing novel synonyms not listed in the dictionary.
-5. **Claim Auditor catches structural drift, not semantic falsehood:** If a candidate enters inaccurate metrics in their own self-reported proof, `ClaimBinding` confirms traceability to that stored proof — not external truth — until linked evidence is manually inspected (`externally_corroborated`).
-6. **Live browser QA environment:** Chrome DevTools MCP could not attach on the verification host because Chrome was unavailable locally; end-to-end headless verification ran on Microsoft Edge via Playwright instead.
+1. **Public founder email yield (`5` of `10` founders) & domain catch-all uncertainty:** Searching official company sites, founder homepages, GitHub profiles/commits, and PyPI/npm manifests without guessing patterns yielded **`5` legitimate founder emails** across `5` startups (`1` `safe` non-catch-all: `abhishek@truefoundry.com`; `4` `catch_all` / `risky`: `karan@composio.dev`, `lalit@clearfeed.ai`, `akshay@getmaxim.ai`, `ps@prateeksachan.com`), while `5` founders had no publicly published personal email (`null`). Catch-all domains accept all recipient addresses at SMTP handshake, so WHYME.NOW preserves their `smtp_inconclusive` status rather than claiming SMTP mailbox certainty.
+2. **Even `safe` SMTP status is not a delivery guarantee:** Truzelo verifies syntax, MX, SPF/DMARC, and SMTP `RCPT TO` acceptance without sending a message; `safe` does not guarantee inbox placement or future reply.
+3. **Seniority mismatch on some verified engineering roles:** Live inspection of employer ATS pages confirmed active hiring at Composio, TrueFoundry, Maxim AI, and Bolna, but several backend roles specify `2–6` years experience or `Go`/`React` stacks. WHYME.NOW explicitly surfaces early-career fits (`Product Ops Intern`, `Backend Interns`, `Developer Relations Engineer 0–3 yrs`, `AI Solutions Engineer`) honestly alongside seniority notes rather than overstating James Miller's internship background.
+4. **No authentication yet (mitigated via `SYNTHETIC_DEMO_ONLY`):** Full local mode stores PDF CVs and candidate records without user accounts. Any public unauthenticated deployment must set `SYNTHETIC_DEMO_ONLY=true` to disable personal CV upload, hide non-synthetic profiles, block destructive delete/reset routes, and disable outbound SMTP.
+5. **Heuristic CV extraction & keyword synonym matching:** `cv_extractor.py` parses text-selectable PDFs only (rejecting image-only scans without fabricating OCR output). Synonym matching (`TOKEN_SYNONYMS`) is deterministic and transparent, at the cost of missing novel synonyms not listed in the dictionary.
+6. **Claim Auditor catches structural drift, not semantic falsehood:** If a candidate enters inaccurate metrics in their own self-reported proof, `ClaimBinding` confirms traceability to that stored proof — not external truth — until linked evidence is manually inspected (`externally_corroborated`).
+7. **Live browser QA environment:** Chrome DevTools MCP could not attach on the verification host because `DevToolsActivePort` was absent; live primary-source ATS checks and Truzelo doc inspection ran on headless Microsoft Edge via Playwright instead.
 
 ---
 

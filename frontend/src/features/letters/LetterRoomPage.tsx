@@ -268,7 +268,7 @@ export function LetterRoomPage() {
     return (
       <div className="space-y-4">
         <Link to="/letters" className="inline-flex items-center gap-1.5 text-sm text-graphite hover:text-ink">
-          <ArrowLeft className="h-4 w-4" /> Back to Letter Room
+          <ArrowLeft className="h-4 w-4" /> Back to Email Drafts
         </Link>
         <div className="rounded-2xl border border-vermilion/40 bg-vermilion/10 p-6 text-base text-vermilion">
           {error ?? 'Draft not found.'}
@@ -292,7 +292,7 @@ export function LetterRoomPage() {
             to={`/founders/${thesis.founder.id}`}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-graphite hover:text-ink"
           >
-            <ArrowLeft className="h-4 w-4" /> Back to {thesis.founder.full_name}&apos;s research
+            <ArrowLeft className="h-4 w-4" /> Back to {thesis.founder.full_name}
           </Link>
           <h1 className="mt-2 font-serif text-3xl font-normal tracking-tight text-ink sm:text-[42px] sm:leading-tight">
             Introduction to <span className="italic">{thesis.founder.full_name}</span>
@@ -361,10 +361,10 @@ export function LetterRoomPage() {
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="font-mono text-[11px] uppercase tracking-wider text-graphite">
-                  Your message
+                  Email draft
                 </label>
                 <span className="text-xs text-graphite">
-                  Editing a cited sentence clears its verification until re-checked
+                  Saved locally · Nothing is sent automatically
                 </span>
               </div>
               <textarea
@@ -493,7 +493,7 @@ export function LetterRoomPage() {
         <aside className="min-w-0 space-y-5 lg:sticky lg:top-24 lg:col-span-5">
           <section className="rounded-3xl border border-rule bg-cardstock/55 p-6 shadow-soft">
             <div className="flex items-center justify-between border-b border-rule pb-3">
-              <h2 className="font-serif text-2xl text-ink">Fact Check &amp; Sources</h2>
+              <h2 className="font-serif text-2xl text-ink">Check email facts</h2>
               <span
                 className={`rounded-full px-3 py-0.5 font-mono text-xs font-semibold ${
                   (auditReport?.flagged_claims.length ?? 0) > 0
@@ -502,8 +502,8 @@ export function LetterRoomPage() {
                 }`}
               >
                 {(auditReport?.flagged_claims.length ?? 0) === 0
-                  ? 'All claims verified'
-                  : `${auditReport?.flagged_claims.length} Flagged`}
+                  ? 'All facts verified'
+                  : `${auditReport?.flagged_claims.length} need review`}
               </span>
             </div>
 
@@ -548,9 +548,8 @@ export function LetterRoomPage() {
           <section className="rounded-3xl border border-rule bg-white p-6 shadow-soft">
             <div className="flex items-center justify-between border-b border-rule pb-3">
               <h3 className="font-serif text-2xl text-ink">
-                Cited Sources ({letter.claim_bindings.length})
+                Sources used ({letter.claim_bindings.length})
               </h3>
-              <span className="text-xs text-graphite">Evidence thread</span>
             </div>
 
             <div className="relative mt-4 space-y-3 pl-5 before:absolute before:bottom-3 before:left-1.5 before:top-3 before:w-px before:bg-rule">
@@ -640,9 +639,9 @@ export function LetterRoomPage() {
           </section>
 
           <section className="warm-card-glow rounded-3xl border border-ink/15 p-5 shadow-soft">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-vermilion">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-vermilion">
               <ShieldCheck className="h-4 w-4" />
-              Final Personal Check
+              Final review
             </div>
             <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-ink">
               <input
@@ -652,8 +651,7 @@ export function LetterRoomPage() {
                 className="mt-1 h-4 w-4 accent-evidence"
               />
               <span>
-                I have read every cited source and confirmed this draft accurately reflects my real
-                work and the company&apos;s public record.
+                I checked every fact and confirm this email accurately represents my work.
               </span>
             </label>
           </section>

@@ -11,7 +11,6 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
-  EvidenceClassificationPill,
   FounderInitialsMonogram,
   LoadingSkeleton,
   ResearchStatusBadge,
@@ -19,6 +18,7 @@ import {
 } from '../../components/EditorialBadges';
 import { useWorkspace } from '../../hooks/useWorkspace';
 import type { ContactThesis, FounderDetail, ScoreBreakdown } from '../../types/api';
+import { getStartupHiringDisplay } from '../../utils/hiring';
 
 export function FounderDossierPage() {
   const { id } = useParams<{ id: string }>();
@@ -121,10 +121,10 @@ export function FounderDossierPage() {
           to="/founders"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-graphite hover:text-ink"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to Founder Matches
+          <ArrowLeft className="h-4 w-4" /> Back to Founders
         </Link>
         <div className="rounded-2xl border border-vermilion/40 bg-vermilion/10 p-6 text-base text-vermilion">
-          {error ?? 'Founder research profile not found.'}
+          {error ?? 'Founder profile not found.'}
         </div>
       </div>
     );
@@ -160,7 +160,7 @@ export function FounderDossierPage() {
           to="/founders"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-graphite hover:text-ink"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to Founder Matches
+          <ArrowLeft className="h-4 w-4" /> Back to Founders
         </Link>
       </div>
 
@@ -173,31 +173,19 @@ export function FounderDossierPage() {
               <FounderInitialsMonogram name={founder.full_name} size="lg" />
               <div className="flex-1">
                 <div className="flex flex-wrap items-center gap-3">
-                  <h1 className="font-serif text-3xl font-normal tracking-tight text-ink sm:text-[42px] sm:leading-tight">
+                  <h1 className="font-serif text-3xl font-normal tracking-tight text-ink sm:text-[40px] sm:leading-tight">
                     {founder.full_name}
                   </h1>
-                  <EvidenceClassificationPill status={founder.evidence_status} />
                 </div>
-                <p className="mt-1.5 text-lg text-graphite">
+                <p className="mt-1 text-base text-graphite sm:text-lg">
                   {founder.role} ·{' '}
                   <strong className="font-semibold text-ink">{founder.startup.name}</strong>
                 </p>
-                <p className="mt-4 text-base leading-relaxed text-ink/90">{founder.bio_summary}</p>
+                <p className="mt-3 text-sm leading-relaxed text-ink/90 sm:text-base">
+                  {founder.bio_summary}
+                </p>
 
-                {founder.background_tags.length > 0 && (
-                  <div className="mt-4 flex flex-wrap gap-1.5">
-                    {founder.background_tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded-full border border-rule bg-paper px-3 py-0.5 font-mono text-xs text-graphite"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-rule pt-4 text-xs text-graphite">
+                <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-rule pt-3.5 text-xs text-graphite">
                   <a
                     href={founder.source_url}
                     target="_blank"
@@ -236,7 +224,6 @@ export function FounderDossierPage() {
                       GitHub <ExternalLink className="h-3 w-3" />
                     </a>
                   )}
-                  <span className="font-mono">Captured {founder.captured_at}</span>
                 </div>
               </div>
             </div>
@@ -309,129 +296,121 @@ export function FounderDossierPage() {
               </div>
             </div>
 
-            <p className="mt-4 text-base leading-relaxed text-ink/90">
-              {founder.startup.one_liner}
-            </p>
+              <p className="mt-3 text-sm leading-relaxed text-ink/90">
+                {founder.startup.one_liner}
+              </p>
 
-            <div className="mt-5 grid gap-5 sm:grid-cols-2">
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
-                  Core technologies
+              <details className="mt-4 border-t border-rule pt-3">
+                <summary className="cursor-pointer text-xs font-medium text-graphite hover:text-ink">
+                  View tech stack &amp; focus areas
+                </summary>
+                <div className="mt-3 space-y-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {founder.startup.tech_stack_tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-md border border-rule bg-paper px-2.5 py-0.5 font-mono text-xs text-ink"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                  {founder.startup.problem_tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {founder.startup.problem_tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-md border border-rule bg-white px-2.5 py-0.5 font-mono text-xs text-graphite"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {founder.startup.tech_stack_tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-full border border-rule bg-paper px-3 py-0.5 font-mono text-xs text-ink"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-graphite">
-                  Key focus areas
-                </div>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {founder.startup.problem_tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-full border border-rule bg-white px-3 py-0.5 font-mono text-xs text-graphite"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
+              </details>
 
-            {founder.startup.is_explicitly_hiring && (
-              <div className="mt-6 rounded-2xl border border-evidence/30 bg-evidence/5 p-4">
-                <div className="text-xs font-semibold uppercase tracking-wider text-evidence">
-                  Verified Open Role
-                  {founder.startup.hiring_captured_at
-                    ? ` · Checked ${founder.startup.hiring_captured_at}`
-                    : ''}
-                </div>
-                <div className="mt-2 space-y-2">
-                  {founder.startup.hiring_role_records.length > 0
-                    ? founder.startup.hiring_role_records.map((role, idx) => (
+            {(() => {
+              const hiring = getStartupHiringDisplay(founder.startup);
+              if (hiring.status === 'open_verified' && hiring.roles.length > 0) {
+                return (
+                  <div className="mt-6 rounded-2xl border border-evidence/30 bg-evidence/5 p-4">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-evidence">
+                      Verified Open Roles
+                      {founder.startup.hiring_captured_at
+                        ? ` · Checked ${founder.startup.hiring_captured_at}`
+                        : ''}
+                    </div>
+                    <div className="mt-2 space-y-2">
+                      {hiring.roles.map((role, idx) => (
                         <div
-                          key={idx}
+                          key={`${role.title}-${idx}`}
                           className="flex flex-wrap items-center justify-between gap-2 text-sm"
                         >
                           <span className="font-semibold text-ink">
                             {role.title}
-                            {role.location ? ` (${role.location})` : ''}
+                            {role.location ? ` · ${role.location}` : ''}
                           </span>
                           <a
-                            href={role.source_url}
+                            href={role.applyUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-evidence hover:underline"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-vermilion hover:underline"
                           >
-                            View listing <ExternalLink className="h-3.5 w-3.5" />
+                            Apply <ExternalLink className="h-3.5 w-3.5" />
                           </a>
                         </div>
-                      ))
-                    : founder.startup.listed_hiring_roles.map((r) => (
-                        <div key={r} className="text-sm font-semibold text-ink">
-                          {r}
-                        </div>
                       ))}
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* Connected Vertical Timeline of Recent Public Developments */}
-          <section className="rounded-3xl border border-rule bg-white p-6 shadow-soft sm:p-8">
-            <h2 className="font-serif text-3xl text-ink">
-              Recent public developments ({founder.signals.length})
-            </h2>
-            <p className="mt-1 text-sm text-graphite">
-              Only updates with a verified publication date count toward your timing score.
-            </p>
-
-            <div className="relative mt-6 space-y-5 pl-7 before:absolute before:bottom-3 before:left-2.5 before:top-2 before:w-px before:bg-rule">
-              {founder.signals.map((sig) => (
-                <article
-                  key={sig.id}
-                  className="relative rounded-2xl border border-rule bg-paper/55 p-5"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`absolute -left-[22px] top-6 h-3 w-3 rounded-full border-2 ${
-                      sig.source_published_at
-                        ? 'border-vermilion bg-paper'
-                        : 'border-graphite bg-cardstock'
-                    }`}
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="rounded-full border border-rule bg-white px-3 py-0.5 font-mono uppercase tracking-wider text-ink">
-                      {sig.signal_type.replace('_', ' ')}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-3 font-mono text-graphite">
-                      <span>
-                        {sig.source_published_at
-                          ? `Published ${sig.source_published_at}`
-                          : 'Undated (excluded from timing score)'}
-                      </span>
-                      <span>· Checked {sig.captured_at}</span>
                     </div>
                   </div>
-                  <h3 className="mt-2.5 font-serif text-2xl text-ink">{sig.title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-ink/90">{sig.summary}</p>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule/70 pt-2.5 text-xs text-graphite">
-                    <span>
-                      Confidence: {sig.confidence} · Review: {sig.review_status.replace(/_/g, ' ')}
+                );
+              }
+              if (hiring.status === 'general_application_invited' && hiring.generalInviteUrl) {
+                return (
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rule bg-paper/75 p-4 text-sm">
+                    <span className="font-semibold text-ink">Open to applications</span>
+                    <a
+                      href={hiring.generalInviteUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-vermilion hover:underline"
+                    >
+                      Careers <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                );
+              }
+              return null;
+            })()}
+          </section>
+
+          {/* Clean Public Updates List */}
+          <section className="rounded-3xl border border-rule bg-white p-6 shadow-soft sm:p-8">
+            <h2 className="font-serif text-2xl text-ink sm:text-3xl">
+              Recent company updates ({founder.signals.length})
+            </h2>
+
+            <div className="mt-5 divide-y divide-rule">
+              {founder.signals.map((sig) => (
+                <article key={sig.id} className="py-4 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-graphite">
+                    <span className="font-medium uppercase tracking-wider text-ink/70">
+                      {sig.signal_type.replace('_', ' ')}
                     </span>
+                    <span>
+                      {sig.source_published_at
+                        ? `Date: ${sig.source_published_at}`
+                        : 'No date listed'}
+                    </span>
+                  </div>
+                  <h3 className="mt-1.5 font-serif text-xl text-ink">{sig.title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-graphite">{sig.summary}</p>
+                  <div className="mt-2">
                     <a
                       href={sig.source_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-semibold text-vermilion hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-vermilion hover:underline"
                     >
                       Primary source <ExternalLink className="h-3.5 w-3.5" />
                     </a>
@@ -449,7 +428,7 @@ export function FounderDossierPage() {
               <div className="flex items-start justify-between gap-4 border-b border-rule pb-4">
                 <div>
                   <div className="font-mono text-xs uppercase tracking-wider text-vermilion">
-                    Contact Thesis
+                    Founder Profile
                   </div>
                   <h2 className="mt-1 font-serif text-3xl text-ink">
                     Why {firstGivenName} · {founder.startup.name}
@@ -469,9 +448,9 @@ export function FounderDossierPage() {
               <div className="mt-5 space-y-4">
                 <section className="rounded-2xl border border-rule bg-white p-4">
                   <div className="flex items-baseline justify-between">
-                    <h3 className="font-serif text-xl text-ink">1. Why them</h3>
+                    <h3 className="font-serif text-xl text-ink">1. Why this company?</h3>
                     <span className="font-mono text-xs font-semibold text-ink">
-                      {thesis.why_them_score.toFixed(1)} / 100
+                      {Math.round(thesis.why_them_score)} / 100
                     </span>
                   </div>
                   <p className="mt-2 text-sm leading-relaxed text-ink/90">
@@ -481,9 +460,9 @@ export function FounderDossierPage() {
 
                 <section className="rounded-2xl border border-rule bg-white p-4">
                   <div className="flex items-baseline justify-between">
-                    <h3 className="font-serif text-xl text-ink">2. Your supporting projects</h3>
+                    <h3 className="font-serif text-xl text-ink">2. Why you?</h3>
                     <span className="font-mono text-xs font-semibold text-evidence">
-                      {thesis.why_me_score.toFixed(1)} / 100
+                      {Math.round(thesis.why_me_score)} / 100
                     </span>
                   </div>
                   <p className="mt-2 text-sm leading-relaxed text-ink/90">
@@ -499,18 +478,13 @@ export function FounderDossierPage() {
                             </span>
                             {score !== null && (
                               <span className="font-mono text-xs text-graphite">
-                                {score.toFixed(1)} pts
+                                {Math.round(score)} pts
                               </span>
                             )}
                           </div>
-                          {proofObj && (
-                            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                              <EvidenceClassificationPill status={proofObj.evidence_status} />
-                              {proofObj.source_location && (
-                                <span className="font-mono text-xs text-graphite">
-                                  {proofObj.source_location}
-                                </span>
-                              )}
+                          {proofObj?.source_location && (
+                            <div className="mt-1 font-mono text-xs text-graphite">
+                              Source: {proofObj.source_location}
                             </div>
                           )}
                         </div>
@@ -521,9 +495,9 @@ export function FounderDossierPage() {
 
                 <section className="rounded-2xl border border-rule bg-white p-4">
                   <div className="flex items-baseline justify-between">
-                    <h3 className="font-serif text-xl text-ink">3. Timing &amp; freshness</h3>
+                    <h3 className="font-serif text-xl text-ink">3. Why now?</h3>
                     <span className="font-mono text-xs font-semibold text-vermilion">
-                      {thesis.why_now_score.toFixed(1)} / 100
+                      {Math.round(thesis.why_now_score)} / 100
                     </span>
                   </div>
                   <p className="mt-2 text-sm leading-relaxed text-ink/90">
@@ -531,17 +505,14 @@ export function FounderDossierPage() {
                   </p>
                   {primarySignalDetails && (
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-graphite">
-                      <span className="font-mono">
-                        {String(primarySignalDetails.age_days)} days old · half-life{' '}
-                        {String(primarySignalDetails.half_life_days)}d
-                      </span>
+                      <span>How recent: {String(primarySignalDetails.age_days)} days ago</span>
                       <a
                         href={String(primarySignalDetails.source_url)}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-semibold text-vermilion hover:underline"
                       >
-                        Signal source <ExternalLink className="h-3.5 w-3.5" />
+                        Source <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     </div>
                   )}
@@ -566,17 +537,17 @@ export function FounderDossierPage() {
                   type="button"
                   disabled={creatingLetter}
                   onClick={() => void handleOpenLetterRoom()}
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-vermilion px-5 py-3 text-sm font-semibold text-paper shadow-sm transition-all hover:-translate-y-0.5 hover:bg-ink disabled:opacity-50"
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-vermilion px-5 py-3 text-sm font-semibold text-paper transition-colors hover:bg-obsidian disabled:opacity-50"
                 >
-                  {creatingLetter ? 'Opening editor…' : 'Prepare introduction'}
+                  {creatingLetter ? 'Opening draft…' : 'Review email draft'}
                   <ArrowRight className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
                   disabled={regenerating}
                   onClick={() => void handleRegenerateThesis()}
-                  title="Refresh research score"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-ink bg-white px-4 py-3 text-sm font-semibold text-ink hover:bg-cardstock disabled:opacity-50"
+                  title="Refresh match score"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rule bg-white px-4 py-3 text-sm font-semibold text-ink hover:border-ink disabled:opacity-50"
                 >
                   <RefreshCw className={`h-4 w-4 ${regenerating ? 'animate-spin' : ''}`} />
                   Refresh
@@ -589,7 +560,7 @@ export function FounderDossierPage() {
                   onClick={() => setShowBreakdown((v) => !v)}
                   className="flex w-full items-center justify-between text-xs font-medium text-graphite hover:text-ink"
                 >
-                  <span>Technical score calculation (ref: {thesis.reference_date})</span>
+                  <span>View score details</span>
                   {showBreakdown ? (
                     <ChevronUp className="h-4 w-4" />
                   ) : (

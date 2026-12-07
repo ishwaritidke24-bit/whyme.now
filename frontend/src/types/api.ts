@@ -151,11 +151,30 @@ export interface FounderSummary {
   github_url: string | null;
 }
 
+export type HiringStatus =
+  | 'open_verified'
+  | 'general_application_invited'
+  | 'no_verified_opening'
+  | 'unverified_external_listing'
+  | 'closed_or_removed';
+
 export interface HiringRoleRecord {
   title: string;
   location: string;
   source_url: string;
   captured_at: string;
+  job_title?: string;
+  job_url?: string;
+  application_url?: string;
+  job_location?: string;
+  work_arrangement?: string;
+  employment_type?: string;
+  experience_requirements?: string;
+  required_skills?: string[];
+  hiring_status?: HiringStatus;
+  hiring_source_url?: string;
+  hiring_checked_at?: string;
+  candidate_fit_note?: string;
 }
 
 export interface StartupSummary {
@@ -171,6 +190,7 @@ export interface StartupSummary {
   tech_stack_tags: string[];
   problem_tags: string[];
   is_explicitly_hiring: boolean;
+  hiring_status?: HiringStatus;
   hiring_source_url: string | null;
   hiring_captured_at: string | null;
   listed_hiring_roles: string[];

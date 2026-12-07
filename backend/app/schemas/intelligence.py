@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 
 ResearchStatusType = Literal[
@@ -92,6 +92,15 @@ class StartupSummarySchema(BaseModel):
     review_status: str
     captured_at: date
     is_synthetic_fixture: bool
+
+    @computed_field
+    @property
+    def hiring_status(self) -> str:
+        if self.is_explicitly_hiring and (self.hiring_role_records or self.listed_hiring_roles):
+            return "open_verified"
+        if not self.is_explicitly_hiring and self.hiring_source_url:
+            return "general_application_invited"
+        return "no_verified_opening"
 
 
 class StartupDetailResponse(StartupSummarySchema):

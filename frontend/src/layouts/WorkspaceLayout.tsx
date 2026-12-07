@@ -12,8 +12,8 @@ const DISCOVER_SUBNAV = [
 ];
 
 const OUTREACH_SUBNAV = [
-  { to: '/letters', label: 'Letter Room' },
-  { to: '/log', label: 'Relationship Log' },
+  { to: '/letters', label: 'Email Drafts' },
+  { to: '/log', label: 'Outreach History' },
 ];
 
 function cleanCandidateDisplayName(name: string): string {
@@ -382,23 +382,23 @@ export function WorkspaceLayout() {
       {/* Quiet Sample / Public-Demo Disclosure inside workspace pages */}
       {!isHome && (syntheticDemoOnly || activeCandidate?.is_synthetic_fixture) && (
         <div className="mx-auto mt-3 max-w-[1260px] px-5 sm:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rule bg-cardstock/50 px-4 py-2 text-xs text-graphite">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rule bg-cardstock/50 px-4 py-2 text-xs text-graphite">
             <div className="flex items-center gap-2">
               <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-ochre" />
               {syntheticDemoOnly ? (
                 <span>
-                  <strong>Public Demo Mode:</strong> Sample profiles enabled; personal CV uploads and
-                  external emails are disabled.
+                  Public demo mode: viewing sample profiles (uploads and email sending disabled).
                 </span>
               ) : (
                 <span>
                   Viewing sample profile{' '}
-                  <strong>{cleanCandidateDisplayName(activeCandidate?.full_name ?? '')}</strong>.
-                  Upload your own resume anytime in{' '}
+                  <strong className="text-ink">
+                    {cleanCandidateDisplayName(activeCandidate?.full_name ?? '')}
+                  </strong>
+                  .{' '}
                   <NavLink to="/identity?start=upload" className="font-medium text-vermilion underline">
-                    My Profile
+                    Upload your resume
                   </NavLink>
-                  .
                 </span>
               )}
             </div>
