@@ -350,6 +350,7 @@ class LetterExportResponse(BaseModel):
 
 class RelationshipEventCreate(BaseModel):
     event_type: Literal[
+        "email_sent",
         "replied",
         "follow_up_scheduled",
         "coffee_chat_scheduled",

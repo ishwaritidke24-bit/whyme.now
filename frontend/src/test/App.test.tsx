@@ -694,19 +694,21 @@ describe('WHYME.NOW Editorial Frontend', () => {
     );
   });
 
-  it('integrates Letter Room claim auditor, highlights unsupported edits, and supports copy/export independently', async () => {
+  it('renders personalised email built from common ground, supports editing, discovery, and sending', async () => {
     installMockFetch({
       onPatchLetter: (newBody) => ({
         ...MOCK_LETTER_1,
         body: newBody,
-        flagged_claims: [
-          {
-            sentence_index: 2,
-            text_span: newBody,
-            reason_code: 'MODIFIED_METRIC_OR_NUMBER',
-            message: 'Introduced number(s)/metric(s) not present in bound evidence: 9ms.',
-          },
-        ],
+        flagged_claims: newBody.includes('9ms')
+          ? [
+              {
+                sentence_index: 2,
+                text_span: newBody,
+                reason_code: 'MODIFIED_METRIC_OR_NUMBER',
+                message: 'Introduced number(s)/metric(s) not present in bound evidence: 9ms.',
+              },
+            ]
+          : [],
         email_readiness_status: 'draft_only',
       }),
     });
@@ -721,8 +723,13 @@ describe('WHYME.NOW Editorial Frontend', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /Introduction to Dr\. Vivek Raghavan/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Email to Dr\. Vivek Raghavan/i })).toBeInTheDocument();
     });
+
+    // Shows "What you have in common" instead of "Check email facts"
+    expect(screen.getByRole('heading', { name: /What you have in common/i })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Check email facts/i })).not.toBeInTheDocument();
+    expect(screen.getByText('FastAPI Quantized LLM Inference Proxy')).toBeInTheDocument();
 
     // Proper email composer header fields (From, To with Not searched badge, Find/Check Email buttons)
     expect(screen.getByLabelText(/^From$/i)).toHaveValue('aarav.fixture@example.invalid');
@@ -731,22 +738,21 @@ describe('WHYME.NOW Editorial Frontend', () => {
     expect(screen.getByRole('button', { name: /Check Email/i })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: /Find Email/i }));
     await waitFor(() => {
-      expect(screen.getByText('No public email found')).toBeInTheDocument();
+      expect(screen.getAllByText('No public email found').length).toBeGreaterThan(0);
     });
 
     const bodyArea = screen.getByDisplayValue(/420ms to 180ms/i);
     await user.clear(bodyArea);
     await user.type(bodyArea, 'Reduced latency to 9ms in production.');
-    await user.click(screen.getByRole('button', { name: /Save & Check Claims/i }));
+    await user.click(screen.getByRole('button', { name: /Save Edits/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/MODIFIED_METRIC_OR_NUMBER/i)).toBeInTheDocument();
+      expect(screen.getByText(/Introduced number\(s\)\/metric\(s\)/i)).toBeInTheDocument();
     });
 
-    // Copy/Export still works even while test_email is unverified
-    await user.click(screen.getByRole('button', { name: /Export w\/ Citations/i }));
+    await user.click(screen.getByRole('button', { name: /Mark as Sent/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Exported Draft \(export_text\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/Sent · Logged in History/i)).toBeInTheDocument();
     });
   });
 

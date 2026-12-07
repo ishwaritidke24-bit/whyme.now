@@ -151,7 +151,8 @@ export function LettersIndexPage() {
           Email drafts
         </h1>
         <p className="mt-1.5 text-sm text-graphite sm:text-base">
-          Generate, review, and edit personalised founder emails.
+          Short personalised emails built from what you and each founder have in common. Review,
+          edit, and send.
         </p>
       </header>
 
@@ -261,8 +262,8 @@ export function LettersIndexPage() {
               Start a new email draft
             </h2>
             <p className="mt-0.5 text-xs text-graphite">
-              Select one or more recommended founders to generate a separate personalised email for
-              each.
+              Pick one or more founders to create a short personalised email for each person from your
+              shared skills, projects, and recent company updates.
             </p>
           </div>
           <div className="flex items-center gap-2">

@@ -7,6 +7,7 @@ import { useWorkspace } from '../../hooks/useWorkspace';
 import type { RelationshipEvent } from '../../types/api';
 
 type LogEventType =
+  | 'email_sent'
   | 'replied'
   | 'follow_up_scheduled'
   | 'coffee_chat_scheduled'
@@ -186,6 +187,7 @@ export function RelationshipLogPage() {
                 onChange={(e) => setEventType(e.target.value as LogEventType)}
                 className="mt-1.5 w-full rounded-xl border border-rule bg-white px-3.5 py-2.5 text-sm"
               >
+                <option value="email_sent">Email Sent</option>
                 <option value="coffee_chat_scheduled">Coffee Chat Scheduled</option>
                 <option value="coffee_chat_completed">Coffee Chat Completed</option>
                 <option value="replied">Founder Replied</option>

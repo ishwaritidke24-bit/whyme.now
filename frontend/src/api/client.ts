@@ -325,6 +325,7 @@ export const api = {
     thesisId: number,
     payload: {
       event_type:
+        | 'email_sent'
         | 'replied'
         | 'follow_up_scheduled'
         | 'coffee_chat_scheduled'

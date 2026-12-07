@@ -4,44 +4,77 @@ import {
   ArrowLeft,
   CheckCircle2,
   ClipboardCopy,
-  Download,
   ExternalLink,
-  Link2,
+  Mail,
   RefreshCw,
+  Save,
   Send,
-  ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import {
+  EmailActionabilityBadge,
   EmailDiscoveryBadge,
-  EmailReadinessBadge,
   EmailVerificationBadge,
-  EvidenceClassificationPill,
   LoadingSkeleton,
-  ResearchStatusBadge,
   formatDiscoveryProvider,
 } from '../../components/EditorialBadges';
 import { useWorkspace } from '../../hooks/useWorkspace';
 import type {
   AuditReport,
-  CandidateTestSendResponse,
   ContactThesis,
-  EmailReadiness,
-  EvidenceTable,
-  LetterExportResponse,
   OutreachLetter,
 } from '../../types/api';
+import { getStartupHiringDisplay, rankRolesForCandidate } from '../../utils/hiring';
 
-interface EvidenceOption {
-  key: string;
-  label: string;
-  table: EvidenceTable;
-  id: number;
+const TECH_DISPLAY: Record<string, string> = {
+  ai: 'AI',
+  api: 'API',
+  clickhouse: 'ClickHouse',
+  docker: 'Docker',
+  fastapi: 'FastAPI',
+  go: 'Go',
+  graphql: 'GraphQL',
+  gpu: 'GPU',
+  javascript: 'JavaScript',
+  kubernetes: 'Kubernetes',
+  llm: 'LLM',
+  mcp: 'MCP',
+  mlops: 'MLOps',
+  mongodb: 'MongoDB',
+  nodejs: 'Node.js',
+  opentelemetry: 'OpenTelemetry',
+  playwright: 'Playwright',
+  postgresql: 'PostgreSQL',
+  python: 'Python',
+  pytorch: 'PyTorch',
+  rails: 'Rails',
+  react: 'React',
+  redis: 'Redis',
+  rest: 'REST APIs',
+  ruby: 'Ruby',
+  rust: 'Rust',
+  tensorflow: 'TensorFlow',
+  tts: 'TTS',
+  typescript: 'TypeScript',
+  vllm: 'vLLM',
+  vue: 'Vue',
+};
+
+function formatTagLabel(raw: string): string {
+  const cleaned = raw.trim();
+  const low = cleaned.toLowerCase();
+  if (TECH_DISPLAY[low]) return TECH_DISPLAY[low];
+  if (cleaned.includes('-') && !cleaned.includes(' ')) {
+    return cleaned
+      .split('-')
+      .filter(Boolean)
+      .map((w) => TECH_DISPLAY[w.toLowerCase()] ?? w)
+      .join(' ');
+  }
+  return cleaned;
 }
-
-const PURE_SALUTATION_CLIENT_RE =
-  /^(?:hi|hello|hey|dear|thanks|thank\s+you|best|regards|warm\s+regards|sincerely)[,\s.!A-Za-z\[\]-]{0,90}$/i;
 
 export function LetterRoomPage() {
   const { id } = useParams<{ id: string }>();
@@ -51,7 +84,6 @@ export function LetterRoomPage() {
 
   const [letter, setLetter] = useState<OutreachLetter | null>(null);
   const [thesis, setThesis] = useState<ContactThesis | null>(null);
-  const [readiness, setReadiness] = useState<EmailReadiness | null>(null);
   const [auditReport, setAuditReport] = useState<AuditReport | null>(null);
   const [peerLetters, setPeerLetters] = useState<OutreachLetter[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,46 +95,46 @@ export function LetterRoomPage() {
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [channel, setChannel] = useState('email');
+
   const [saving, setSaving] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [markedSent, setMarkedSent] = useState(false);
   const [discoveringFounder, setDiscoveringFounder] = useState(false);
   const [verifyingFounder, setVerifyingFounder] = useState(false);
 
-  const [bindSentenceIdx, setBindSentenceIdx] = useState(0);
-  const [bindEvidenceKey, setBindEvidenceKey] = useState('');
-
-  const [exportResult, setExportResult] = useState<LetterExportResponse | null>(null);
-  const [testDestination, setTestDestination] = useState('');
-  const [sendingTest, setSendingTest] = useState(false);
-  const [testSendResult, setTestSendResult] = useState<CandidateTestSendResponse | null>(null);
-
   const loadWorkspace = useCallback(async () => {
     if (!Number.isFinite(letterId)) {
-      setError('Invalid letter ID.');
+      setError('Invalid draft ID.');
       setLoading(false);
       return;
     }
     setLoading(true);
     setError(null);
-    setExportResult(null);
+    setMarkedSent(false);
     try {
       const l = await api.getLetter(letterId);
-      const [t, r, a] = await Promise.all([
-        api.getThesis(l.thesis_id),
-        api.getReadiness(letterId),
-        api.auditLetter(letterId),
-      ]);
+      const t = await api.getThesis(l.thesis_id);
       setLetter(l);
       setThesis(t);
-      setReadiness(r);
-      setAuditReport(a);
+      setAuditReport({
+        letter_id: l.id,
+        traceability_note: '',
+        all_claims_bound: l.flagged_claims.length === 0,
+        human_reviewed: l.human_reviewed,
+        email_readiness_status: l.email_readiness_status,
+        readiness_blockers: [],
+        claim_bindings: l.claim_bindings,
+        flagged_claims: l.flagged_claims,
+      });
       setSenderEmail(l.sender_email ?? activeCandidate?.contact_email ?? activeCandidate?.test_email ?? '');
-      setRecipientEmail(l.recipient_email ?? (t.founder.email_publicly_listed ? t.founder.email ?? '' : ''));
+      setRecipientEmail(
+        l.recipient_email ?? (t.founder.email_publicly_listed ? t.founder.email ?? '' : ''),
+      );
       setSubject(l.subject);
       setBody(l.body);
       setChannel(l.recommended_channel);
-      if (r.candidate_test_email) {
-        setTestDestination((prev) => prev || r.candidate_test_email || '');
-      }
+
       api
         .listCandidateLetters(t.candidate_id)
         .then((all) => {
@@ -120,7 +152,7 @@ export function LetterRoomPage() {
         })
         .catch(() => {});
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Failed to load Letter Room.');
+      setError(err instanceof ApiError ? err.detail : 'Failed to load email draft.');
     } finally {
       setLoading(false);
     }
@@ -130,85 +162,142 @@ export function LetterRoomPage() {
     void loadWorkspace();
   }, [loadWorkspace]);
 
-  const evidenceOptions = useMemo<EvidenceOption[]>(() => {
-    if (!thesis) return [];
-    const opts: EvidenceOption[] = [];
-
-    if (thesis.primary_signal) {
-      opts.push({
-        key: `public_signals:${thesis.primary_signal.id}`,
-        label: `Recent Signal: ${thesis.primary_signal.title}`,
-        table: 'public_signals',
-        id: thesis.primary_signal.id,
-      });
+  const commonGround = useMemo(() => {
+    if (!thesis) {
+      return {
+        sharedSkills: [] as string[],
+        sharedFocus: [] as string[],
+        matchedProofs: [] as Array<{ title: string; proofType: string; summary: string }>,
+        roles: [] as ReturnType<typeof rankRolesForCandidate>,
+      };
     }
-    opts.push({
-      key: `startups:${thesis.startup.id}`,
-      label: `Company: ${thesis.startup.name}`,
-      table: 'startups',
-      id: thesis.startup.id,
-    });
-    opts.push({
-      key: `founders:${thesis.founder.id}`,
-      label: `Founder: ${thesis.founder.full_name}`,
-      table: 'founders',
-      id: thesis.founder.id,
-    });
 
-    if (activeCandidate && activeCandidate.id === thesis.candidate_id) {
-      for (const proof of activeCandidate.proofs) {
-        opts.push({
-          key: `candidate_proofs:${proof.id}`,
-          label: `Your ${proof.proof_type}: ${proof.title}`,
-          table: 'candidate_proofs',
-          id: proof.id,
-        });
+    const cand = activeCandidate && activeCandidate.id === thesis.candidate_id ? activeCandidate : null;
+    const candTech = new Set<string>(
+      [
+        ...(cand?.extracted_skills ?? []),
+        ...(cand?.proofs.flatMap((p) => p.tech_tags ?? []) ?? []),
+      ].map((t) => t.trim().toLowerCase()),
+    );
+    const startupTech = [
+      ...(thesis.startup.tech_stack_tags ?? []),
+      ...(thesis.primary_signal?.signal_tags ?? []),
+    ];
+    const sharedSkills: string[] = [];
+    const seenSkill = new Set<string>();
+    for (const raw of startupTech) {
+      const low = raw.trim().toLowerCase();
+      if (!low || seenSkill.has(low)) continue;
+      if (candTech.size === 0 || candTech.has(low)) {
+        seenSkill.add(low);
+        sharedSkills.push(formatTagLabel(raw));
       }
-      opts.push({
-        key: `candidate_profiles:${activeCandidate.id}`,
-        label: `Your Profile Summary: ${activeCandidate.full_name}`,
-        table: 'candidate_profiles',
-        id: activeCandidate.id,
-      });
     }
-    return opts;
+
+    const ev = thesis.why_them_evidence ?? {};
+    const interestList = Array.isArray(ev.matched_interests) ? (ev.matched_interests as string[]) : [];
+    const domainList = Array.isArray(ev.matched_domains) ? (ev.matched_domains as string[]) : [];
+    const bgList = Array.isArray(ev.matched_founder_background)
+      ? (ev.matched_founder_background as string[])
+      : [];
+    const sharedFocus = Array.from(
+      new Set([...interestList, ...domainList, ...bgList].map((item) => formatTagLabel(String(item)))),
+    ).slice(0, 6);
+
+    const breakdown = thesis.score_breakdown as {
+      why_me?: {
+        matched_proofs?: Array<{
+          proof_id: number;
+          proof_type?: string;
+          title: string;
+          impact_note?: string | null;
+        }>;
+      };
+    };
+    const rawMatchedProofs = breakdown?.why_me?.matched_proofs ?? [];
+    const matchedProofs = rawMatchedProofs.slice(0, 2).map((mp) => {
+      const fullProof = cand?.proofs.find((p) => p.id === mp.proof_id);
+      const firstLine = fullProof?.description?.split('\n')[0]?.trim() ?? '';
+      return {
+        title: mp.title,
+        proofType: mp.proof_type ?? fullProof?.proof_type ?? 'project',
+        summary: (mp.impact_note && mp.impact_note.trim().length >= 12 ? mp.impact_note : firstLine) || thesis.why_me_summary,
+      };
+    });
+
+    const hiring = getStartupHiringDisplay(thesis.startup);
+    const roles = hiring.status === 'open_verified' ? rankRolesForCandidate(hiring.roles, cand).slice(0, 2) : [];
+
+    return { sharedSkills: sharedSkills.slice(0, 6), sharedFocus, matchedProofs, roles };
   }, [thesis, activeCandidate]);
 
-  useEffect(() => {
-    if (evidenceOptions.length > 0 && !bindEvidenceKey) {
-      setBindEvidenceKey(evidenceOptions[0].key);
-    }
-  }, [evidenceOptions, bindEvidenceKey]);
+  const isDirty = Boolean(
+    letter &&
+      (senderEmail !== (letter.sender_email ?? activeCandidate?.contact_email ?? activeCandidate?.test_email ?? '') ||
+        recipientEmail !==
+          (letter.recipient_email ??
+            (thesis?.founder.email_publicly_listed ? thesis.founder.email ?? '' : '')) ||
+        subject !== letter.subject ||
+        body !== letter.body ||
+        channel !== letter.recommended_channel),
+  );
 
-  const handleSaveAndAudit = async () => {
+  const persistEdits = async (): Promise<OutreachLetter | null> => {
+    if (!letter) return null;
+    const updated = await api.editLetter(letter.id, {
+      sender_email: senderEmail.trim(),
+      recipient_email: recipientEmail.trim(),
+      subject,
+      body,
+      recommended_channel: channel,
+    });
+    setLetter(updated);
+    setAuditReport({
+      letter_id: updated.id,
+      traceability_note: '',
+      all_claims_bound: updated.flagged_claims.length === 0,
+      human_reviewed: updated.human_reviewed,
+      email_readiness_status: updated.email_readiness_status,
+      readiness_blockers: [],
+      claim_bindings: updated.claim_bindings,
+      flagged_claims: updated.flagged_claims,
+    });
+    return updated;
+  };
+
+  const handleSaveDraft = async () => {
     if (!letter) return;
     setSaving(true);
     setError(null);
     setStatusNotice(null);
     try {
-      const updated = await api.editLetter(letter.id, {
-        sender_email: senderEmail.trim(),
-        recipient_email: recipientEmail.trim(),
-        subject,
-        body,
-        recommended_channel: channel,
-      });
-      const [r, a] = await Promise.all([
-        api.getReadiness(letter.id),
-        api.auditLetter(letter.id),
-      ]);
-      setLetter(updated);
-      setReadiness(r);
-      setAuditReport(a);
-      setStatusNotice(
-        a.flagged_claims.length > 0
-          ? `Saved edits. Claim check flagged ${a.flagged_claims.length} issue(s) to review.`
-          : 'Saved edits and verified all cited sentences.',
-      );
+      const updated = await persistEdits();
+      if (updated && updated.flagged_claims.length > 0) {
+        setStatusNotice(
+          `Saved changes. Note: ${updated.flagged_claims.length} detail check to review below.`,
+        );
+      } else {
+        setStatusNotice('Saved your changes.');
+      }
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Failed to save and check draft.');
+      setError(err instanceof ApiError ? err.detail : 'Failed to save changes.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleRegenerateDraft = async () => {
+    if (!thesis) return;
+    setRegenerating(true);
+    setError(null);
+    setStatusNotice(null);
+    try {
+      const fresh = await api.generateLetter(thesis.id);
+      navigate(`/letters/${fresh.id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : 'Failed to refresh email draft.');
+    } finally {
+      setRegenerating(false);
     }
   };
 
@@ -228,13 +317,13 @@ export function LetterRoomPage() {
         email_discovery_notes: res.email_discovery_notes,
         email_verification_status: res.email ? 'unknown' : thesis.founder.email_verification_status,
       };
-      setThesis((prev) =>
-        prev ? { ...prev, founder: { ...prev.founder, ...patch } } : prev,
-      );
+      setThesis((prev) => (prev ? { ...prev, founder: { ...prev.founder, ...patch } } : prev));
       updateFounderInMatches(thesis.founder.id, patch);
       if (res.email) {
         setRecipientEmail(res.email);
-        setStatusNotice(`Found email via ${formatDiscoveryProvider(res.email_discovery_provider)}: ${res.email}`);
+        setStatusNotice(
+          `Found email via ${formatDiscoveryProvider(res.email_discovery_provider)}: ${res.email}`,
+        );
       } else {
         setStatusNotice('No public founder email found across checked sources.');
       }
@@ -258,9 +347,7 @@ export function LetterRoomPage() {
         email_deliverability_checked: res.email_deliverability_checked,
         email_verified_at: res.checked_at,
       };
-      setThesis((prev) =>
-        prev ? { ...prev, founder: { ...prev.founder, ...patch } } : prev,
-      );
+      setThesis((prev) => (prev ? { ...prev, founder: { ...prev.founder, ...patch } } : prev));
       updateFounderInMatches(thesis.founder.id, patch);
       setStatusNotice(`Truzelo verification result: ${res.email_verification_status}.`);
     } catch (err) {
@@ -270,92 +357,66 @@ export function LetterRoomPage() {
     }
   };
 
-  const handleBindClaim = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!letter || !bindEvidenceKey) return;
-    const [table, rawId] = bindEvidenceKey.split(':');
-    setError(null);
-    setStatusNotice(null);
-    try {
-      const audit = await api.bindClaim(letter.id, {
-        sentence_index: bindSentenceIdx,
-        evidence_table: table as EvidenceTable,
-        evidence_id: Number(rawId),
-      });
-      const [l, r] = await Promise.all([
-        api.getLetter(letter.id),
-        api.getReadiness(letter.id),
-      ]);
-      setLetter(l);
-      setReadiness(r);
-      setAuditReport(audit);
-      setStatusNotice(`Linked sentence #${bindSentenceIdx + 1} and refreshed fact check.`);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Failed to link source.');
-    }
-  };
-
-  const handleHumanReviewToggle = async (checked: boolean) => {
-    if (!letter) return;
-    setError(null);
-    setStatusNotice(null);
-    try {
-      const updated = await api.reviewLetter(letter.id, checked);
-      const [r, a] = await Promise.all([
-        api.getReadiness(letter.id),
-        api.auditLetter(letter.id),
-      ]);
-      setLetter(updated);
-      setReadiness(r);
-      setAuditReport(a);
-      setStatusNotice(checked ? 'Human review signed off.' : 'Human review cleared.');
-    } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Unable to record sign-off.');
-    }
-  };
-
-  const handleExport = async (mode: 'copy' | 'export_text') => {
+  const handleCopyDraft = async () => {
     if (!letter) return;
     setError(null);
     try {
-      const res = await api.exportLetter(letter.id, mode);
-      setExportResult(res);
-      const headerLines = [
-        senderEmail ? `From: ${senderEmail}` : null,
-        recipientEmail ? `To: ${recipientEmail}` : 'To: Email not found (use verified channel)',
-        `Subject: ${res.subject}`,
-      ]
-        .filter(Boolean)
-        .join('\n');
-      const fullPayload = `${headerLines}\n\n${res.body}\n\n---\nCitations:\n${res.citations_text}`;
-      if (mode === 'copy' && navigator.clipboard?.writeText) {
-        try {
-          await navigator.clipboard.writeText(fullPayload);
-          setStatusNotice('Copied draft to clipboard.');
-        } catch {
-          setStatusNotice('Prepared draft below for copying.');
-        }
-      } else {
-        setStatusNotice('Exported draft below.');
+      if (isDirty) {
+        await persistEdits();
       }
+      const res = await api.exportLetter(letter.id, 'copy');
+      const fullText = `Subject: ${res.subject}\n\n${res.body}`;
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(fullText);
+          setStatusNotice('Copied email to clipboard.');
+          return;
+        } catch {
+          // fallback notice below
+        }
+      }
+      setStatusNotice('Email saved and ready to paste.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Failed to export draft.');
+      setError(err instanceof ApiError ? err.detail : 'Failed to copy email.');
     }
   };
 
-  const handleCandidateTestSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!letter) return;
-    setSendingTest(true);
+  const handleSendEmail = async (mode: 'mailto' | 'gmail' | 'log_only') => {
+    if (!letter || !thesis) return;
+    setSending(true);
     setError(null);
-    setTestSendResult(null);
+    setStatusNotice(null);
     try {
-      const res = await api.testSendLetter(letter.id, testDestination.trim());
-      setTestSendResult(res);
+      if (isDirty) {
+        await persistEdits();
+      }
+      const to = recipientEmail.trim();
+      if (mode === 'mailto' && to) {
+        const mailtoUrl = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        window.open(mailtoUrl, '_blank', 'noopener,noreferrer');
+      } else if (mode === 'gmail' && to) {
+        const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        window.open(gmailUrl, '_blank', 'noopener,noreferrer');
+      }
+
+      await api.addRelationshipEvent(thesis.id, {
+        event_type: 'email_sent',
+        notes: to
+          ? `Sent outreach email to ${thesis.founder.full_name} (${to}): "${subject}"`
+          : `Sent outreach message to ${thesis.founder.full_name}: "${subject}"`,
+        is_synthetic_fixture: activeCandidate?.is_synthetic_fixture ?? false,
+      });
+
+      setMarkedSent(true);
+      setStatusNotice(
+        mode === 'log_only'
+          ? `Logged as sent to ${thesis.founder.full_name} in Outreach History.`
+          : `Opened compose window to ${to} and logged in Outreach History.`,
+      );
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'Test send rejected.');
+      setError(err instanceof ApiError ? err.detail : 'Could not complete send action.');
     } finally {
-      setSendingTest(false);
+      setSending(false);
     }
   };
 
@@ -363,7 +424,7 @@ export function LetterRoomPage() {
     return <LoadingSkeleton rows={6} />;
   }
 
-  if (!letter || !thesis || !readiness) {
+  if (!letter || !thesis) {
     return (
       <div className="space-y-4">
         <Link to="/letters" className="inline-flex items-center gap-1.5 text-sm text-graphite hover:text-ink">
@@ -376,30 +437,18 @@ export function LetterRoomPage() {
     );
   }
 
-  const isDirty =
-    senderEmail !== (letter.sender_email ?? activeCandidate?.contact_email ?? activeCandidate?.test_email ?? '') ||
-    recipientEmail !== (letter.recipient_email ?? (thesis.founder.email_publicly_listed ? thesis.founder.email ?? '' : '')) ||
-    subject !== letter.subject ||
-    body !== letter.body ||
-    channel !== letter.recommended_channel;
-
-  const rawParagraphs = body
-    .split(/\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-  const factualSentences = rawParagraphs.filter((s) => !PURE_SALUTATION_CLIENT_RE.test(s));
-  const sentences = factualSentences.length > 0 ? factualSentences : rawParagraphs;
+  const emailToUse = recipientEmail.trim();
 
   return (
     <div className="space-y-6">
-      {/* Multi-Company Draft Switcher Bar (when 2+ drafts exist) */}
+      {/* Switch between each person's personalised draft */}
       {peerLetters.length > 1 && (
         <nav
           aria-label="Draft queue"
           className="flex flex-wrap items-center gap-2 rounded-2xl border border-rule bg-cardstock/45 p-2.5"
         >
           <span className="px-2 font-mono text-[11px] uppercase tracking-wider text-graphite">
-            Drafts ({peerLetters.length}):
+            People ({peerLetters.length}):
           </span>
           {peerLetters.map((pl) => {
             const m = matches.find((row) => row.thesis_id === pl.thesis_id);
@@ -412,37 +461,42 @@ export function LetterRoomPage() {
                 className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                   active
                     ? 'bg-obsidian text-paper'
-                    : 'bg-white text-ink hover:border-ink hover:bg-paper'
+                    : 'border border-rule bg-white text-ink hover:border-ink hover:bg-paper'
                 }`}
               >
-                {m ? `${m.startup.name} · ${m.founder.full_name.split(' ')[0]}` : `Draft #${pl.id}`}
+                {m ? `${m.founder.full_name.split(' ')[0]} · ${m.startup.name}` : `Draft #${pl.id}`}
               </button>
             );
           })}
         </nav>
       )}
 
-      {/* Email Composer Header */}
+      {/* Header */}
       <header className="flex flex-col gap-4 border-b border-rule pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <Link
-            to={`/founders/${thesis.founder.id}`}
+            to="/letters"
             className="inline-flex items-center gap-1.5 text-sm font-medium text-graphite hover:text-ink"
           >
-            <ArrowLeft className="h-4 w-4" /> Back to {thesis.founder.full_name}
+            <ArrowLeft className="h-4 w-4" /> All email drafts
           </Link>
           <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-            Introduction to {thesis.founder.full_name}
+            Email to {thesis.founder.full_name}
           </h1>
           <p className="mt-1 text-base text-graphite">
-            {thesis.founder.role} at{' '}
-            <strong className="font-semibold text-ink">{thesis.startup.name}</strong>
+            {thesis.founder.role} at <strong className="font-semibold text-ink">{thesis.startup.name}</strong> ·{' '}
+            {thesis.startup.city}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <ResearchStatusBadge status={thesis.research_status} />
-          <EmailReadinessBadge status={readiness.email_readiness_status} />
+          <EmailActionabilityBadge founder={thesis.founder} />
+          {markedSent && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-evidence/15 px-3 py-1 text-xs font-semibold text-evidence">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Sent · Logged in History
+            </span>
+          )}
         </div>
       </header>
 
@@ -461,11 +515,11 @@ export function LetterRoomPage() {
         </div>
       )}
 
-      {/* Split Workspace: Real Email Composer Left · Fact-Check & Source Evidence Right */}
+      {/* Main Split: Review, Edit & Send Left · What You Have in Common Right */}
       <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+        {/* LEFT (7 cols): Short Personalised Email Composer */}
         <section className="min-w-0 space-y-5 lg:col-span-7">
           <div className="overflow-hidden rounded-3xl border border-ink/15 bg-white shadow-elevated">
-            {/* Composer Envelope Header (From, To, Subject, Channel) */}
             <div className="divide-y divide-rule border-b border-rule bg-paper/45 px-6 sm:px-8">
               <div className="flex flex-wrap items-center gap-3 py-3">
                 <label
@@ -498,8 +552,8 @@ export function LetterRoomPage() {
                   onChange={(e) => setRecipientEmail(e.target.value)}
                   placeholder={
                     thesis.founder.email_discovery_status === 'not_found'
-                      ? 'No public email found (enter manually or use LinkedIn/Careers)'
-                      : 'Not searched yet — click Find Email or enter manually'
+                      ? 'No public email found — enter manually or message on LinkedIn'
+                      : 'Click Find Email or enter address'
                   }
                   className="min-w-[180px] flex-1 bg-transparent text-sm font-medium text-ink focus:outline-none"
                 />
@@ -581,298 +635,277 @@ export function LetterRoomPage() {
               </div>
             </div>
 
-            {/* Composer Body */}
+            {/* Message Editor */}
             <div className="space-y-4 p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="composer-body"
                   className="font-mono text-[11px] uppercase tracking-wider text-graphite"
                 >
-                  Message
+                  Personalised email
                 </label>
                 <span className="text-xs text-graphite">
-                  Saved locally · Never auto-sent to founders
+                  Review and edit freely before sending
                 </span>
               </div>
 
               <textarea
                 id="composer-body"
-                rows={12}
+                rows={9}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 className="w-full rounded-2xl border border-rule bg-paper/45 p-5 font-sans text-[15px] leading-[1.7] text-ink focus:border-vermilion focus:bg-white focus:outline-none"
               />
 
-              {/* Composer Action Toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleSaveAndAudit()}
-                  className="rounded-full bg-ink px-6 py-2.5 text-sm font-semibold text-paper transition-colors hover:bg-vermilion disabled:opacity-50"
-                >
-                  {saving
-                    ? 'Checking claims…'
-                    : isDirty
-                      ? 'Save & Check Claims'
-                      : 'Re-Run Claim Check'}
-                </button>
+              {/* Compact safety notice shown ONLY when an edit introduces an ungrounded metric or claim */}
+              {auditReport && auditReport.flagged_claims.length > 0 && (
+                <div className="space-y-2 rounded-2xl border border-vermilion/35 bg-vermilion/5 p-4">
+                  {auditReport.flagged_claims.map((fc, i) => (
+                    <div
+                      key={`${fc.sentence_index}-${fc.reason_code}-${i}`}
+                      className="flex items-start gap-2 text-xs text-vermilion"
+                    >
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>{fc.message}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
-                <div className="flex flex-wrap gap-2">
+              {/* Primary Review, Edit & Send Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => void handleExport('copy')}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-paper px-4 py-2.5 text-sm font-semibold text-ink hover:border-ink"
+                    disabled={saving || !isDirty}
+                    onClick={() => void handleSaveDraft()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-4 py-2 text-xs font-semibold text-ink hover:border-ink disabled:opacity-45 sm:text-sm"
                   >
-                    <ClipboardCopy className="h-4 w-4" />
-                    Copy Draft
+                    <Save className="h-3.5 w-3.5" />
+                    {saving ? 'Saving…' : 'Save Edits'}
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleExport('export_text')}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-ink bg-white px-4 py-2.5 text-sm font-semibold text-ink hover:bg-cardstock"
+                    disabled={regenerating}
+                    onClick={() => void handleRegenerateDraft()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-paper px-3.5 py-2 text-xs font-semibold text-ink hover:border-ink disabled:opacity-45 sm:text-sm"
                   >
-                    <Download className="h-4 w-4" />
-                    Export w/ Citations
+                    <RefreshCw className={`h-3.5 w-3.5 ${regenerating ? 'animate-spin' : ''}`} />
+                    {regenerating ? 'Refreshing…' : 'Regenerate'}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyDraft()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-paper px-3.5 py-2 text-xs font-semibold text-ink hover:border-ink sm:text-sm"
+                  >
+                    <ClipboardCopy className="h-3.5 w-3.5" />
+                    Copy
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {emailToUse ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={sending}
+                        onClick={() => void handleSendEmail('gmail')}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-ink bg-white px-4 py-2 text-xs font-semibold text-ink hover:bg-cardstock disabled:opacity-50 sm:text-sm"
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        Open in Gmail
+                      </button>
+                      <button
+                        type="button"
+                        disabled={sending}
+                        onClick={() => void handleSendEmail('mailto')}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-vermilion px-5 py-2 text-xs font-semibold text-paper transition-colors hover:bg-obsidian disabled:opacity-50 sm:text-sm"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        {sending ? 'Sending…' : 'Send Email'}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={() => void handleSendEmail('log_only')}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-2 text-xs font-semibold text-paper hover:bg-vermilion disabled:opacity-50 sm:text-sm"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {markedSent ? 'Sent ✓' : 'Mark as Sent'}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
           </div>
-
-          {exportResult && (
-            <div className="animate-rise rounded-3xl border border-evidence/35 bg-white p-6 shadow-soft">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
-                <span className="text-sm font-semibold text-evidence">
-                  Exported Draft ({exportResult.mode})
-                </span>
-                <span className="font-mono text-xs text-graphite">Saved locally · Not sent</span>
-              </div>
-              {exportResult.readiness_warnings.length > 0 && (
-                <p className="mt-3 text-xs text-ochre">
-                  Note: {exportResult.readiness_warnings.join(' · ')}
-                </p>
-              )}
-              <pre className="mt-3 max-h-72 overflow-auto rounded-2xl border border-rule bg-paper p-4 font-sans text-sm leading-relaxed whitespace-pre-wrap text-ink">
-                {`${senderEmail ? `From: ${senderEmail}\n` : ''}${recipientEmail ? `To: ${recipientEmail}\n` : ''}Subject: ${exportResult.subject}\n\n${exportResult.body}\n\n---\nCitations:\n${exportResult.citations_text}`}
-              </pre>
-            </div>
-          )}
-
-          {/* Candidate-Only Preview Send */}
-          <details className="rounded-2xl border border-rule bg-cardstock/50 p-5">
-            <summary className="flex cursor-pointer items-center justify-between text-sm font-semibold text-ink">
-              <span className="inline-flex items-center gap-2">
-                <Send className="h-4 w-4 text-graphite" />
-                Send yourself an email preview (optional)
-              </span>
-              <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-xs text-graphite">
-                {readiness.candidate_test_email_verified ? 'Verified' : 'Unverified'}
-              </span>
-            </summary>
-
-            <div className="mt-4 space-y-3 border-t border-rule pt-4">
-              <p className="text-sm text-graphite">
-                Verify your personal email in{' '}
-                <Link to="/identity" className="font-semibold text-vermilion underline">
-                  My Profile
-                </Link>{' '}
-                to send yourself an inbox preview. Founder emailing stays disabled for safety.
-              </p>
-
-              {syntheticDemoOnly ? (
-                <div className="rounded-xl border border-ochre/30 bg-ochre/10 p-3 text-xs text-ink">
-                  Email preview is disabled in demo mode. Use Copy Draft or Export w/ Citations above.
-                </div>
-              ) : (
-                <form onSubmit={handleCandidateTestSend} className="flex flex-wrap gap-2.5">
-                  <input
-                    type="email"
-                    required
-                    value={testDestination}
-                    onChange={(e) => setTestDestination(e.target.value)}
-                    placeholder="your-verified-test-email@domain.com"
-                    className="min-w-[240px] flex-1 rounded-xl border border-rule bg-white px-3.5 py-2 text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sendingTest || !testDestination.trim()}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-evidence px-5 py-2 text-sm font-semibold text-paper hover:bg-ink disabled:opacity-50"
-                  >
-                    <Send className="h-4 w-4" />
-                    {sendingTest ? 'Sending…' : 'Send Test to My Email'}
-                  </button>
-                </form>
-              )}
-
-              {testSendResult && (
-                <div className="rounded-xl border border-rule bg-white p-3 text-xs text-ink">
-                  <strong>{testSendResult.status}:</strong> {testSendResult.message}
-                </div>
-              )}
-            </div>
-          </details>
         </section>
 
-        {/* RIGHT (5 cols): Sticky Fact-Check & Source Evidence Rail */}
+        {/* RIGHT (5 cols): What You Have in Common */}
         <aside className="min-w-0 space-y-5 lg:sticky lg:top-24 lg:col-span-5">
-          <section className="rounded-3xl border border-rule bg-cardstock/55 p-6 shadow-soft">
-            <div className="flex items-center justify-between border-b border-rule pb-3">
-              <h2 className="font-serif text-xl font-semibold text-ink">Check email facts</h2>
-              <span
-                className={`rounded-full px-3 py-0.5 font-mono text-xs font-semibold ${
-                  (auditReport?.flagged_claims.length ?? 0) > 0
-                    ? 'bg-vermilion/10 text-vermilion'
-                    : 'bg-evidence/10 text-evidence'
-                }`}
-              >
-                {(auditReport?.flagged_claims.length ?? 0) === 0
-                  ? 'All facts verified'
-                  : `${auditReport?.flagged_claims.length} need review`}
-              </span>
-            </div>
-
-            {readiness.readiness_blockers.length > 0 && (
-              <div className="mt-4 space-y-1.5 rounded-2xl border border-rule bg-white p-4 text-xs text-ink">
-                <div className="font-semibold text-graphite">Checklist:</div>
-                {readiness.readiness_blockers.map((blocker) => (
-                  <div key={blocker} className="flex items-start gap-2">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" />
-                    <span>{blocker}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {auditReport && auditReport.flagged_claims.length > 0 && (
-              <div className="mt-4 space-y-2.5">
-                {auditReport.flagged_claims.map((fc, i) => (
-                  <div
-                    key={`${fc.sentence_index}-${fc.reason_code}-${i}`}
-                    className="rounded-2xl border border-vermilion/35 bg-white p-4 text-sm shadow-sm"
-                  >
-                    <div className="flex items-center gap-2 font-mono text-xs font-semibold text-vermilion">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                      <span>
-                        Sentence #{fc.sentence_index + 1} · {fc.reason_code}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-sm text-ink">{fc.message}</p>
-                    <p className="mt-1 text-xs italic text-graphite">&ldquo;{fc.text_span}&rdquo;</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Source Evidence Rail */}
           <section className="rounded-3xl border border-rule bg-white p-6 shadow-soft">
-            <div className="flex items-center justify-between border-b border-rule pb-3">
-              <h3 className="font-serif text-xl font-semibold text-ink">
-                Sources used ({letter.claim_bindings.length})
-              </h3>
+            <div className="flex items-center gap-2 border-b border-rule pb-3">
+              <Sparkles className="h-4 w-4 text-vermilion" />
+              <h2 className="font-serif text-xl font-semibold text-ink">
+                What you have in common
+              </h2>
             </div>
 
-            <div className="relative mt-4 space-y-3 pl-5 before:absolute before:bottom-3 before:left-1.5 before:top-3 before:w-px before:bg-rule">
-              {letter.claim_bindings.map((b) => (
-                <div
-                  key={`${b.claim_id}-${b.sentence_index}`}
-                  className={`relative rounded-2xl border p-3.5 text-sm ${
-                    b.attribution_status === 'valid'
-                      ? 'border-rule bg-paper/55'
-                      : 'border-vermilion/45 bg-vermilion/5'
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`absolute -left-[18px] top-4 h-2.5 w-2.5 rounded-full ${
-                      b.attribution_status === 'valid' ? 'bg-evidence' : 'bg-vermilion'
-                    }`}
-                  />
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-vermilion">
-                      [E{b.sentence_index + 1}]
-                    </span>
-                    <span
-                      className={`font-mono text-xs uppercase ${
-                        b.attribution_status === 'valid' ? 'text-evidence' : 'text-vermilion'
-                      }`}
-                    >
-                      {b.attribution_status}
-                    </span>
+            <div className="mt-4 space-y-5 text-sm">
+              {/* Shared Skills */}
+              <div>
+                <div className="font-mono text-[11px] uppercase tracking-wider text-graphite">
+                  Shared skills &amp; stack
+                </div>
+                {commonGround.sharedSkills.length > 0 ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {commonGround.sharedSkills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="rounded-md bg-vermilion/10 px-2.5 py-1 text-xs font-semibold text-vermilion"
+                      >
+                        {skill}
+                      </span>
+                    ))}
                   </div>
-                  <p className="mt-1.5 text-sm italic leading-relaxed text-ink">
-                    &ldquo;{b.text_span}&rdquo;
+                ) : (
+                  <p className="mt-1.5 text-xs text-graphite">
+                    {thesis.startup.tech_stack_tags.slice(0, 4).map(formatTagLabel).join(' · ') ||
+                      'Engineering & product overlap'}
                   </p>
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-graphite">
-                    <EvidenceClassificationPill status={b.evidence_classification} />
-                    {typeof b.bound_snapshot?.source_url === 'string' && (
+                )}
+              </div>
+
+              {/* Shared Focus / Domains */}
+              {commonGround.sharedFocus.length > 0 && (
+                <div>
+                  <div className="font-mono text-[11px] uppercase tracking-wider text-graphite">
+                    Shared focus
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {commonGround.sharedFocus.map((topic) => (
+                      <span
+                        key={topic}
+                        className="rounded-md border border-rule bg-paper px-2.5 py-1 text-xs font-medium text-ink"
+                      >
+                        {topic}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Highlighted Candidate Work */}
+              {commonGround.matchedProofs.length > 0 && (
+                <div>
+                  <div className="font-mono text-[11px] uppercase tracking-wider text-graphite">
+                    Relevant work highlighted
+                  </div>
+                  <div className="mt-2 space-y-2">
+                    {commonGround.matchedProofs.map((mp) => (
+                      <div
+                        key={mp.title}
+                        className="rounded-2xl border border-rule bg-paper/55 p-3.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-ink">{mp.title}</span>
+                          <span className="rounded bg-cardstock px-1.5 py-0.5 font-mono text-[10px] uppercase text-graphite">
+                            {mp.proofType}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-graphite">{mp.summary}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Recent Company Signal */}
+              {thesis.primary_signal && (
+                <div>
+                  <div className="font-mono text-[11px] uppercase tracking-wider text-graphite">
+                    Why reaching out now
+                  </div>
+                  <div className="mt-2 rounded-2xl border border-rule bg-paper/55 p-3.5">
+                    <div className="text-xs font-semibold text-ink">{thesis.primary_signal.title}</div>
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-graphite">
+                      <span>{thesis.primary_signal.source_published_at ?? 'Recent update'}</span>
                       <a
-                        href={b.bound_snapshot.source_url}
+                        href={thesis.primary_signal.source_url}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-semibold text-vermilion hover:underline"
                       >
-                        Verify source <ExternalLink className="h-3 w-3" />
+                        Source <ExternalLink className="h-3 w-3" />
                       </a>
-                    )}
+                    </div>
                   </div>
                 </div>
-              ))}
-            </div>
+              )}
 
-            <details className="mt-4 border-t border-rule pt-4">
-              <summary className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-graphite hover:text-ink">
-                <Link2 className="h-3.5 w-3.5" />
-                Attach a sentence to a different source
-              </summary>
-              <form onSubmit={handleBindClaim} className="mt-3 space-y-2.5">
-                <select
-                  value={bindSentenceIdx}
-                  onChange={(e) => setBindSentenceIdx(Number(e.target.value))}
-                  className="w-full rounded-xl border border-rule bg-paper px-3 py-2 text-xs"
-                >
-                  {sentences.map((s, idx) => (
-                    <option key={idx} value={idx}>
-                      Sentence #{idx + 1}: {s.slice(0, 48)}…
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={bindEvidenceKey}
-                  onChange={(e) => setBindEvidenceKey(e.target.value)}
-                  className="w-full rounded-xl border border-rule bg-paper px-3 py-2 text-xs"
-                >
-                  {evidenceOptions.map((opt) => (
-                    <option key={opt.key} value={opt.key}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="submit"
-                  className="w-full rounded-full border border-ink bg-white py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-paper"
-                >
-                  Link Source &amp; Re-Check
-                </button>
-              </form>
-            </details>
-          </section>
+              {/* Verified Open Roles */}
+              {commonGround.roles.length > 0 && (
+                <div>
+                  <div className="font-mono text-[11px] uppercase tracking-wider text-graphite">
+                    Matching open roles
+                  </div>
+                  <div className="mt-2 space-y-2">
+                    {commonGround.roles.map((r) => (
+                      <div
+                        key={`${r.title}-${r.applyUrl}`}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-rule bg-paper/55 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-ink">{r.title}</div>
+                          <div className="text-graphite">{r.location}</div>
+                        </div>
+                        <a
+                          href={r.applyUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="shrink-0 font-semibold text-vermilion hover:underline"
+                        >
+                          Apply ↗
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-          <section className="warm-card-glow rounded-3xl border border-ink/15 p-5 shadow-soft">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-vermilion">
-              <ShieldCheck className="h-4 w-4" />
-              Final review
+              {/* Direct Links */}
+              <div className="flex flex-wrap items-center gap-3 border-t border-rule pt-3 text-xs">
+                <a
+                  href={thesis.startup.website_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-graphite hover:text-vermilion hover:underline"
+                >
+                  Company website ↗
+                </a>
+                {thesis.founder.linkedin_url && (
+                  <a
+                    href={thesis.founder.linkedin_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-graphite hover:text-vermilion hover:underline"
+                  >
+                    LinkedIn ↗
+                  </a>
+                )}
+                {thesis.founder.x_url && (
+                  <a
+                    href={thesis.founder.x_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-graphite hover:text-vermilion hover:underline"
+                  >
+                    X ↗
+                  </a>
+                )}
+              </div>
             </div>
-            <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-ink">
-              <input
-                type="checkbox"
-                checked={letter.human_reviewed}
-                onChange={(e) => void handleHumanReviewToggle(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-evidence"
-              />
-              <span>I checked the facts and confirmed this draft.</span>
-            </label>
           </section>
         </aside>
       </div>

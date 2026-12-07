@@ -35,6 +35,10 @@ DISPLAY_TECH_NAMES: dict[str, str] = {
     "gpu": "GPU",
     "mlops": "MLOps",
     "mcp": "MCP",
+    "mongodb": "MongoDB",
+    "express": "Express",
+    "node.js": "Node.js",
+    "nodejs": "Node.js",
     "react": "React",
     "vue": "Vue",
     "rails": "Rails",
@@ -49,11 +53,14 @@ DISPLAY_TECH_NAMES: dict[str, str] = {
 
 READABLE_SLUG_MAP: dict[str, str] = {
     "ai-infrastructure": "AI infrastructure",
+    "ai-infrastructure-llmops": "AI infrastructure and LLMOps",
+    "ai-evals-observability-gateway": "AI evals and observability",
     "developer-tools": "developer tools",
     "open-source": "open-source software",
     "distributed-systems": "distributed systems",
     "frontend-product": "product frontend engineering",
     "voice-ai": "voice AI",
+    "voice-ai-telephony": "voice AI and telephony",
     "speech-ai": "speech AI",
     "sovereign-ai": "sovereign AI",
     "fintech": "fintech infrastructure",
@@ -88,11 +95,25 @@ def _humanize_interest_phrase(phrase: str) -> str:
     if low in READABLE_SLUG_MAP:
         return READABLE_SLUG_MAP[low]
     if "-" in cleaned and " " not in cleaned:
-        words = cleaned.split("-")
-        return " ".join(
-            "LLMOps" if w.lower() == "llmops" else "GenAI" if w.lower() == "genai" else "SaaS" if w.lower() == "saas" else w.upper() if w.lower() in {"ai", "llm", "api", "ml", "ev", "gpu", "b2b", "nlp", "rag", "mcp"} else w
-            for w in words
-        )
+        words = [w for w in cleaned.split("-") if w]
+        formatted: list[str] = []
+        for w in words:
+            wl = w.lower()
+            if wl == "llmops":
+                formatted.append("LLMOps")
+            elif wl == "genai":
+                formatted.append("GenAI")
+            elif wl == "saas":
+                formatted.append("SaaS")
+            elif wl == "evals":
+                formatted.append("evals")
+            elif wl in {"ai", "llm", "api", "ml", "ev", "gpu", "b2b", "nlp", "rag", "mcp", "ui"}:
+                formatted.append(w.upper())
+            else:
+                formatted.append(wl)
+        if len(formatted) >= 3:
+            return f"{formatted[0]} {formatted[1]} & {' '.join(formatted[2:])}"
+        return " ".join(formatted)
     return cleaned
 
 
@@ -103,6 +124,61 @@ def _founder_salutation_name(full_name: str) -> str:
     if parts[0].lower() in {"dr.", "prof.", "mr.", "ms.", "mrs."} and len(parts) >= 2:
         return f"{parts[0]} {parts[-1]}"
     return parts[0]
+
+
+def _shared_tech_overlap(
+    candidate: CandidateProfile,
+    startup: Startup,
+    primary_signal: PublicSignal | None,
+) -> list[str]:
+    """Return ordered human-readable tech/skills shared between candidate and startup/signal."""
+    cand_tokens: list[str] = []
+    seen_c: set[str] = set()
+    for raw in list(candidate.extracted_skills or []):
+        tok = raw.strip().lower()
+        if tok and tok not in seen_c:
+            seen_c.add(tok)
+            cand_tokens.append(tok)
+    for proof in candidate.proofs:
+        for raw in list(proof.tech_tags or []):
+            tok = raw.strip().lower()
+            if tok and tok not in seen_c:
+                seen_c.add(tok)
+                cand_tokens.append(tok)
+
+    startup_tokens = {
+        raw.strip().lower()
+        for raw in list(startup.tech_stack_tags or []) + list(primary_signal.signal_tags if primary_signal else [])
+        if raw and raw.strip()
+    }
+    shared = [_format_tech_name(t) for t in cand_tokens if t in startup_tokens]
+    return shared[:3]
+
+
+def _is_date_only_or_trivial_note(note: str | None) -> bool:
+    """Avoid treating bare date ranges like 'Oct 2026' or 'Sept 2025 - Sept 2026' as impact metrics."""
+    if not note:
+        return True
+    cleaned = note.strip().rstrip(".")
+    if len(cleaned) < 10:
+        return True
+    if re.fullmatch(
+        r"(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+)?\d{4}"
+        r"(?:\s*[-–to]+\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+)?(?:\d{4}|present))?",
+        cleaned,
+        re.IGNORECASE,
+    ):
+        return True
+    return False
+
+
+def _short_first_clause(text: str, max_len: int = 135) -> str:
+    line = (text.splitlines()[0] if text else "").strip()
+    first_sentence = re.split(r"(?<=[.!?])\s+", line)[0].strip().rstrip(".")
+    if len(first_sentence) <= max_len:
+        return first_sentence
+    clipped = first_sentence[:max_len].rsplit(" ", 1)[0].rstrip(",;:-")
+    return f"{clipped}…"
 
 
 def _format_readable_focus(
@@ -193,10 +269,8 @@ def generate_grounded_letter_payload(
     if primary_signal is not None and primary_signal.source_published_at is not None:
         sig_kind = primary_signal.signal_type.replace("_", " ")
         pub_str = primary_signal.source_published_at.isoformat()
-        s0 = (
-            f"I saw {startup.name}'s {sig_kind} update on {pub_str} "
-            f"({primary_signal.title})."
-        )
+        sig_title = primary_signal.title.strip().rstrip(".")
+        s0 = f"Saw {startup.name}'s {sig_kind} on {pub_str} — {sig_title}."
         bindings.append(
             {
                 "claim_id": "C1",
@@ -222,12 +296,9 @@ def generate_grounded_letter_payload(
                 },
             }
         )
-        subject = f"{startup.name}: note on {primary_signal.title[:80]}"
+        subject = f"{startup.name}: note on {sig_title[:72]}"
     else:
-        s0 = (
-            f"I have been following {startup.name}'s work in {sector_label} "
-            "and wanted to reach out directly."
-        )
+        s0 = f"I have been following {startup.name}'s work in {sector_label} and wanted to connect directly."
         bindings.append(
             {
                 "claim_id": "C1",
@@ -248,22 +319,41 @@ def generate_grounded_letter_payload(
                 },
             }
         )
-        subject = f"Connecting regarding {startup.name} ({sector_label})"
+        subject = f"Reaching out regarding {startup.name} ({sector_label})"
     sentences.append(s0)
 
-    # 2. Interest — Why Them (readable prose derived from candidate focus/skills & founder work)
+    # 2. Shared Common Ground — Why Them (direct conversation built from shared stack & focus)
     why_them_ev = thesis.why_them_evidence or {}
     readable_focus = _format_readable_focus(candidate, startup, why_them_ev)
-    if readable_focus:
+    shared_tech = _shared_tech_overlap(candidate, startup, primary_signal)
+    shared_tech_str = (
+        shared_tech[0]
+        if len(shared_tech) == 1
+        else f"{shared_tech[0]} and {shared_tech[1]}"
+        if len(shared_tech) == 2
+        else f"{', '.join(shared_tech[:-1])}, and {shared_tech[-1]}"
+        if len(shared_tech) >= 3
+        else ""
+    )
+
+    if shared_tech_str and readable_focus:
         s1 = (
-            f"I have been focusing on {readable_focus}, and {founder.full_name}'s work at {startup.name} "
+            f"We share focus on {shared_tech_str} alongside {readable_focus}, "
+            f"which made your work at {startup.name} in {sector_label} stand out."
+        )
+    elif readable_focus:
+        s1 = (
+            f"I have been focusing on {readable_focus}, so your work at {startup.name} "
             f"in {sector_label} stood out to me."
         )
-    else:
+    elif shared_tech_str:
         s1 = (
-            f"Your work building {startup.name} in {sector_label} stood out to me "
-            "and aligns with the kind of engineering problems I want to work on."
+            f"Like your team at {startup.name}, I have been building with {shared_tech_str} "
+            f"across {sector_label}."
         )
+    else:
+        s1 = f"Your work building {startup.name} in {sector_label} stood out to me."
+
     bindings.append(
         {
             "claim_id": "C2",
@@ -279,14 +369,18 @@ def generate_grounded_letter_payload(
                 "founder_name": founder.full_name,
                 "source_url": founder.source_url,
                 "allowed_numbers": _extract_numbers(s1),
-                "allowed_tech": list(startup.tech_stack_tags or []) + list(candidate.extracted_skills or []),
+                "allowed_tech": (
+                    list(startup.tech_stack_tags or [])
+                    + list(candidate.extracted_skills or [])
+                    + list(primary_signal.signal_tags if primary_signal else [])
+                ),
                 "is_explicitly_hiring": startup.is_explicitly_hiring,
             },
         }
     )
     sentences.append(s1)
 
-    # 3. Concrete proof — Why Me (must be shipped project/experience/oss, preserving exact wording/scope)
+    # 3. Concrete Proof — Why Me (concise shipped project or experience without placeholder clutter)
     proof_by_id: dict[int, CandidateProof] = {p.id: p for p in candidate.proofs}
     concrete_proof: CandidateProof | None = None
     for pid in thesis.why_me_proof_ids or []:
@@ -296,14 +390,16 @@ def generate_grounded_letter_payload(
             break
 
     if concrete_proof is not None:
-        tech_list = [_format_tech_name(t) for t in list(concrete_proof.tech_tags or [])[:4]]
-        tech_str = ", ".join(tech_list) if tech_list else "software systems"
-        kind_prefix = "During" if concrete_proof.proof_type == "experience" else "In my project"
-        if concrete_proof.impact_note:
-            detail = concrete_proof.impact_note.rstrip(".")
+        proof_title = concrete_proof.title.strip().rstrip(".")
+        tech_list = [_format_tech_name(t) for t in list(concrete_proof.tech_tags or [])[:4] if t and t.strip()]
+        tech_paren = f" ({', '.join(tech_list)})" if tech_list else ""
+        kind_prefix = "In my experience" if concrete_proof.proof_type == "experience" else "In my project"
+        if not _is_date_only_or_trivial_note(concrete_proof.impact_note):
+            detail = concrete_proof.impact_note.strip().rstrip(".")
             verb_prefixes = (
                 "reduced", "built", "cut", "improved", "increased", "processed",
                 "scaled", "achieved", "delivered", "shipped", "implemented", "launched",
+                "designed", "created", "developed", "integrated",
             )
             detail_lower_first = (
                 detail[0].lower() + detail[1:]
@@ -311,16 +407,19 @@ def generate_grounded_letter_payload(
                 else detail
             )
             if detail_lower_first.startswith(verb_prefixes):
-                s2 = f"{kind_prefix} {concrete_proof.title} ({tech_str}), I {detail_lower_first}."
+                s2 = f"{kind_prefix} {proof_title}{tech_paren}, I {detail_lower_first}."
             else:
-                s2 = f"{kind_prefix} {concrete_proof.title} ({tech_str}): {detail}."
+                s2 = f"{kind_prefix} {proof_title}{tech_paren}: {detail}."
         else:
-            desc_first = (
-                concrete_proof.description.splitlines()[0]
-                if concrete_proof.description
-                else concrete_proof.title
-            ).rstrip(".")
-            s2 = f"{kind_prefix} {concrete_proof.title} ({tech_str}): {desc_first}."
+            desc_first = _short_first_clause(concrete_proof.description)
+            if desc_first and desc_first.lower() not in proof_title.lower():
+                if desc_first[:1].islower():
+                    combined = f"{proof_title} {desc_first}"
+                    s2 = f"{kind_prefix} ({', '.join(tech_list)}): {combined}." if tech_list else f"{kind_prefix}: {combined}."
+                else:
+                    s2 = f"{kind_prefix} {proof_title}{tech_paren} — {desc_first}."
+            else:
+                s2 = f"{kind_prefix} {proof_title}{tech_paren}."
         bindings.append(
             {
                 "claim_id": "C3",
@@ -370,7 +469,7 @@ def generate_grounded_letter_payload(
         )
     sentences.append(s2)
 
-    # 4. Specific, low-pressure conversation request (never infer hiring without role-specific source)
+    # 4. Specific, low-pressure CTA
     matched_roles = why_them_ev.get("matched_roles") or []
     active_listed = [
         r for r in (startup.hiring_role_records or [])
@@ -385,10 +484,7 @@ def generate_grounded_letter_payload(
             else startup.listed_hiring_roles[0]
         )
         role_rec = active_listed[0] if active_listed else {}
-        s3 = (
-            f"Since {startup.name} publicly lists {listed_role}, "
-            "would you be open to a brief 15-minute chat?"
-        )
+        s3 = f"Since {startup.name} publicly lists {listed_role}, would you be open to a quick 15-minute chat?"
         hiring_source_url = (
             matched_roles[0].get("source_url") if matched_roles else role_rec.get("source_url")
         ) or startup.hiring_source_url
@@ -396,10 +492,7 @@ def generate_grounded_letter_payload(
             matched_roles[0].get("checked_at") if matched_roles else role_rec.get("captured_at")
         ) or (startup.hiring_captured_at.isoformat() if startup.hiring_captured_at else None)
     else:
-        s3 = (
-            f"I am not assuming an open role at {startup.name}, and would appreciate a brief 15-minute "
-            "conversation if you are open to sharing perspective."
-        )
+        s3 = f"I am not assuming an open role at {startup.name}, and would welcome a brief 15-minute chat if you have a moment."
         hiring_source_url = None
         hiring_captured_at = None
 
