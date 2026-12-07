@@ -1,6 +1,14 @@
 # WHYME.NOW
 
+**Three proofs before the first hello.**
+
 Cold email outreach for discovering Indian startups and connecting with their founders. Runs locally only (not hosted publicly).
+
+## The Three Whys
+
+| **Why Them?** | **Why You?** | **Why Now?** |
+| --- | --- | --- |
+| Find startups and founders worth approaching. | Show why your skills and projects are relevant to them. | Identify recent company developments that make this the right time to connect. |
 
 ## Features
 
