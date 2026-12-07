@@ -400,6 +400,14 @@ function installMockFetch(overrides?: {
       if (url.endsWith('/api/startups')) {
         return ok([MOCK_STARTUP_SARVAM, MOCK_STARTUP_HOPP]);
       }
+      if ((url.endsWith('/api/candidates/1') || url.endsWith('/api/candidates/2')) && method === 'DELETE') {
+        const delId = url.endsWith('/api/candidates/1') ? 1 : 2;
+        return ok({
+          deleted_candidate_ids: [delId],
+          deleted_cv_files: 0,
+          message: `Deleted candidate profile ${delId}.`,
+        });
+      }
       if (url.endsWith('/api/candidates/1')) {
         return ok(MOCK_CAND_A);
       }
@@ -620,12 +628,19 @@ describe('WHYME.NOW Editorial Frontend', () => {
     await user.click(screen.getByRole('button', { name: /How scores work/i }));
     expect(screen.getByText(/Vertical Axis · How well you could contribute/i)).toBeInTheDocument();
 
-    // Switch candidate to Fixture B and verify ranking updates from backend
-    const selector = screen.getByLabelText('Switch active profile');
-    await user.selectOptions(selector, '2');
+    // Switch candidate to Fixture B via Profile dropdown and verify ranking updates from backend
+    await user.click(screen.getByRole('button', { name: 'Switch active profile' }));
+    await user.click(screen.getByRole('option', { name: /Diya Nair/i }));
 
     await waitFor(() => {
       expect(screen.getAllByText('51.4').length).toBeGreaterThan(0);
+    });
+
+    // Remove Aarav Kulkarni from the dropdown list via the dustbin button
+    await user.click(screen.getByRole('button', { name: 'Switch active profile' }));
+    await user.click(screen.getByRole('button', { name: /Delete Aarav Kulkarni from dropdown/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('option', { name: /Aarav Kulkarni/i })).not.toBeInTheDocument();
     });
   });
 

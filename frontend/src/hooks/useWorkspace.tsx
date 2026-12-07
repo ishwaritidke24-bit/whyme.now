@@ -20,6 +20,7 @@ interface WorkspaceContextValue {
   error: string | null;
   clearError: () => void;
   selectCandidate: (id: number | null) => Promise<void>;
+  deleteCandidate: (id: number) => Promise<void>;
   refreshAll: (preferredId?: number | null) => Promise<void>;
   refreshActiveCandidate: () => Promise<void>;
   recalculateMatches: (candidateId?: number, referenceDate?: string) => Promise<RankedFounderMatch[]>;
@@ -252,6 +253,25 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [selectCandidate],
   );
 
+  const deleteCandidate = useCallback(
+    async (id: number) => {
+      setError(null);
+      try {
+        await api.deleteCandidate(id);
+        const remaining = candidates.filter((c) => c.id !== id);
+        setCandidates(remaining);
+        if (activeCandidateId === id) {
+          const next = pickDefaultCandidate(remaining);
+          await selectCandidate(next ? next.id : null);
+        }
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.detail : 'Failed to remove profile.';
+        setError(msg);
+      }
+    },
+    [candidates, activeCandidateId, selectCandidate],
+  );
+
   const updateFounderInMatches = useCallback(
     (founderId: number, patch: Partial<FounderSummary>) => {
       setMatches((prev) =>
@@ -283,6 +303,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         error,
         clearError,
         selectCandidate,
+        deleteCandidate,
         refreshAll,
         refreshActiveCandidate,
         recalculateMatches,

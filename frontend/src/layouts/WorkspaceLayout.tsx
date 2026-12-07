@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ChevronDown, Compass, Menu, ShieldAlert, X } from 'lucide-react';
+import { Check, ChevronDown, Compass, Menu, ShieldAlert, Trash2, X } from 'lucide-react';
 import { DemoPickerModal } from '../components/DemoPickerModal';
 import { ErrorBanner } from '../components/EditorialBadges';
 import { useWorkspace } from '../hooks/useWorkspace';
@@ -27,12 +27,16 @@ export function WorkspaceLayout() {
     activeCandidateId,
     syntheticDemoOnly,
     selectCandidate,
+    deleteCandidate,
     error,
     clearError,
   } = useWorkspace();
   const location = useLocation();
   const [demoModalOpen, setDemoModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [deletingCandidateId, setDeletingCandidateId] = useState<number | null>(null);
+  const profileDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const isHome = location.pathname === '/';
   const isProfileSection = location.pathname.startsWith('/identity');
@@ -46,7 +50,40 @@ export function WorkspaceLayout() {
 
   useEffect(() => {
     setMobileMenuOpen(false);
+    setProfileMenuOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        profileDropdownRef.current &&
+        !profileDropdownRef.current.contains(event.target as Node)
+      ) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [profileMenuOpen]);
+
+  const handleRemoveCandidate = async (candidateId: number) => {
+    setDeletingCandidateId(candidateId);
+    try {
+      await deleteCandidate(candidateId);
+    } finally {
+      setDeletingCandidateId(null);
+    }
+  };
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -168,33 +205,102 @@ export function WorkspaceLayout() {
             <div className="hidden lg:flex lg:items-center lg:justify-self-end lg:gap-3.5">
               {!isHome && activeCandidate && (
                 <>
-                  <div className="relative flex items-center rounded-[6px] border border-rule bg-white px-2.5 py-1.5 shadow-[0_1px_0_rgba(20,18,16,0.03)] transition-colors duration-200 hover:border-ink/35">
-                    <span className="hidden pr-2 font-mono text-[10px] uppercase tracking-[0.08em] text-graphite xl:inline">
-                      Profile
-                    </span>
-                    <label htmlFor="active-candidate-select" className="sr-only">
-                      Switch active profile
-                    </label>
-                    <select
-                      id="active-candidate-select"
-                      value={activeCandidateId ?? ''}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        void selectCandidate(val ? Number(val) : null);
-                      }}
-                      className="max-w-[138px] cursor-pointer appearance-none truncate bg-transparent pr-5 text-xs font-semibold text-ink focus:outline-none"
-                    >
-                      {candidates.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {cleanCandidateDisplayName(c.full_name)}
-                          {c.is_synthetic_fixture ? ' (Sample)' : ''}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      aria-hidden="true"
-                      className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-graphite"
-                    />
+                  <div ref={profileDropdownRef} className="relative flex items-center gap-1">
+                    <div className="relative flex items-center rounded-[6px] border border-rule bg-white px-2.5 py-1.5 shadow-[0_1px_0_rgba(20,18,16,0.03)] transition-colors duration-200 hover:border-ink/35">
+                      <span className="hidden pr-2 font-mono text-[10px] uppercase tracking-[0.08em] text-graphite xl:inline">
+                        Profile
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Switch active profile"
+                        aria-haspopup="listbox"
+                        aria-expanded={profileMenuOpen}
+                        onClick={() => setProfileMenuOpen((open) => !open)}
+                        className="inline-flex max-w-[148px] items-center gap-1.5 bg-transparent text-xs font-semibold text-ink focus:outline-none"
+                      >
+                        <span className="truncate">
+                          {cleanCandidateDisplayName(activeCandidate.full_name)}
+                          {activeCandidate.is_synthetic_fixture ? ' (Sample)' : ''}
+                        </span>
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={`h-3.5 w-3.5 shrink-0 text-graphite transition-transform ${
+                            profileMenuOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {!syntheticDemoOnly && (
+                      <button
+                        type="button"
+                        disabled={deletingCandidateId !== null}
+                        onClick={() => void handleRemoveCandidate(activeCandidate.id)}
+                        aria-label={`Remove profile ${cleanCandidateDisplayName(activeCandidate.full_name)}`}
+                        title="Remove active profile"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-rule bg-white text-graphite transition-colors hover:border-vermilion hover:text-vermilion disabled:opacity-45"
+                      >
+                        <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+
+                    {profileMenuOpen && (
+                      <div
+                        role="listbox"
+                        aria-label="Saved profiles"
+                        className="absolute right-0 top-full z-50 mt-1.5 w-64 overflow-hidden rounded-xl border border-rule bg-white py-1 shadow-elevated"
+                      >
+                        {candidates.map((c) => {
+                          const displayName = cleanCandidateDisplayName(c.full_name);
+                          const isCurrent = c.id === activeCandidateId;
+                          return (
+                            <div
+                              key={c.id}
+                              className={`flex items-center justify-between gap-2 px-3 py-2 text-xs transition-colors ${
+                                isCurrent ? 'bg-paper font-semibold text-ink' : 'hover:bg-paper/60'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                role="option"
+                                aria-selected={isCurrent}
+                                onClick={() => {
+                                  setProfileMenuOpen(false);
+                                  void selectCandidate(c.id);
+                                }}
+                                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                              >
+                                <Check
+                                  aria-hidden="true"
+                                  className={`h-3.5 w-3.5 shrink-0 text-vermilion ${
+                                    isCurrent ? 'opacity-100' : 'opacity-0'
+                                  }`}
+                                />
+                                <span className="truncate text-ink">
+                                  {displayName}
+                                  {c.is_synthetic_fixture ? ' (Sample)' : ''}
+                                </span>
+                              </button>
+                              {!syntheticDemoOnly && (
+                                <button
+                                  type="button"
+                                  disabled={deletingCandidateId !== null}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleRemoveCandidate(c.id);
+                                  }}
+                                  aria-label={`Delete ${displayName} from dropdown`}
+                                  title={`Remove ${displayName}`}
+                                  className="shrink-0 rounded p-1 text-graphite transition-colors hover:bg-vermilion/10 hover:text-vermilion disabled:opacity-45"
+                                >
+                                  <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                   <span aria-hidden="true" className="h-5 w-px bg-rule" />
                 </>
@@ -293,28 +399,42 @@ export function WorkspaceLayout() {
                 >
                   Active profile
                 </label>
-                <div className="relative mt-1.5 flex items-center rounded-[6px] border border-rule bg-white px-3 py-2">
-                  <select
-                    id="mobile-active-candidate-select"
-                    value={activeCandidateId ?? ''}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      void selectCandidate(val ? Number(val) : null);
-                      setMobileMenuOpen(false);
-                    }}
-                    className="w-full cursor-pointer appearance-none bg-transparent pr-6 text-sm font-semibold text-ink focus:outline-none"
-                  >
-                    {candidates.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {cleanCandidateDisplayName(c.full_name)}
-                        {c.is_synthetic_fixture ? ' (Sample)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-2.5 h-4 w-4 text-graphite"
-                  />
+                <div className="mt-1.5 flex items-center gap-2">
+                  <div className="relative flex flex-1 items-center rounded-[6px] border border-rule bg-white px-3 py-2">
+                    <select
+                      id="mobile-active-candidate-select"
+                      value={activeCandidateId ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        void selectCandidate(val ? Number(val) : null);
+                        setMobileMenuOpen(false);
+                      }}
+                      className="w-full cursor-pointer appearance-none bg-transparent pr-6 text-sm font-semibold text-ink focus:outline-none"
+                    >
+                      {candidates.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {cleanCandidateDisplayName(c.full_name)}
+                          {c.is_synthetic_fixture ? ' (Sample)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-2.5 h-4 w-4 text-graphite"
+                    />
+                  </div>
+                  {!syntheticDemoOnly && (
+                    <button
+                      type="button"
+                      disabled={deletingCandidateId !== null}
+                      onClick={() => void handleRemoveCandidate(activeCandidate.id)}
+                      aria-label={`Remove mobile profile ${cleanCandidateDisplayName(activeCandidate.full_name)}`}
+                      title="Remove profile"
+                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border border-rule bg-white text-graphite hover:border-vermilion hover:text-vermilion disabled:opacity-45"
+                    >
+                      <Trash2 aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               </div>
             )}
